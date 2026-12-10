@@ -1,0 +1,96 @@
+name: Windows release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/Ssmcp.Windows.csproj
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: LIghtJUNction/ssmcp
+          ref: f9f9db24cf8215621b710473433565b1fe2f4819
+          path: .upstream/ssmcp
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check and build
+        shell: pwsh
+        run: |
+          dotnet run --project tests/Checks.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location .upstream/ssmcp
+          rustup target add x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          python scripts/build.py --ssmcp-source .upstream/ssmcp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content src/Ssmcp.Windows.csproj -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          $name = "ssmcp-win-v$version-x64.zip"
+          New-Item -ItemType Directory -Path dist | Out-Null
+          $metadata = Get-Content artifacts/win-x64/cli-source.json -Raw | ConvertFrom-Json
+          if ($metadata.dirty -or $metadata.commit -ne 'f9f9db24cf8215621b710473433565b1fe2f4819') { throw 'Unexpected CLI source' }
+          if ((Get-FileHash artifacts/win-x64/cli/ssmcp.exe).Hash.ToLower() -ne $metadata.sha256) { throw 'CLI checksum mismatch' }
+          if (!(Test-Path artifacts/win-x64/SSMCP.exe)) { throw 'Missing application' }
+          python -m zipfile -c "dist/$name" artifacts/win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m zipfile -t "dist/$name"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: dist
+      - name: Publish verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          tag="v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; leaving it unchanged."
+            exit 0
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SSMCP for Windows $tag" --generate-notes --notes "Windows x64 自包含包。解压完整目录并运行 SSMCP.exe；无需安装 .NET。使用 SHA256SUMS.txt 核对下载完整性。内置 CLI 来自固定源码提交 f9f9db24cf8215621b710473433565b1fe2f4819。本版本不提供 Authenticode 签名或 ARM64 包；原生 Windows 实机交互验收尚未完成。" "ssmcp-win-$tag-x64.zip" SHA256SUMS.txt

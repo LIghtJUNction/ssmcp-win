@@ -4,9 +4,9 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 ## 下载与安装
 
-在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 下载 `ssmcp-win-v0.1.0-x64.zip`，解压整个目录并运行 `SSMCP.exe`。适用于 Windows x64，无需额外安装 .NET 运行时。不要仅复制 EXE；随附的 DLL 与 `cli/ssmcp.exe` 都是运行所需的文件。
+在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 下载 `ssmcp-win-v0.2.0-x64.zip`，解压整个目录并运行 `SSMCP.exe`。适用于 Windows x64，无需额外安装 .NET 运行时。不要仅复制 EXE；随附的 DLL 与 `cli/ssmcp.exe` 都是运行所需的文件。
 
-首版未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
+目前未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
 
 ## 发布
 

@@ -2,6 +2,12 @@
 
 Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 SSMCP CLI 共用配置文件、已保存的授权和可信服务器记录。
 
+## 下载与安装
+
+在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 下载 `ssmcp-win-v0.1.0-x64.zip`，解压整个目录并运行 `SSMCP.exe`。适用于 Windows x64，无需额外安装 .NET 运行时。不要仅复制 EXE；随附的 DLL 与 `cli/ssmcp.exe` 都是运行所需的文件。
+
+首版未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
+
 ## 发布
 
 输入 `user@host` 或选择已有别名，按 Enter 开始发布。首次连接时请核对服务器公钥指纹。授权可以自动选择，也可以指定设备码或浏览器。要启动配置里的多个目标，选择「后台发布」。

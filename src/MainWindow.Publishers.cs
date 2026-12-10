@@ -9,39 +9,101 @@ namespace Ssmcp.Windows;
 public partial class MainWindow
 {
     private readonly Queue<ActivityLine> activity = [];
-    private PublisherJob? inspectedJob;
+    private Guid? inspectedJob;
     private int activitySize;
-    private bool stackedDeck;
 
-    private void ResizePublishDeck(object sender, SizeChangedEventArgs e)
+    private void TargetKey(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        var stack = e.NewSize.Width < 850;
-        if (stackedDeck == stack)
-            return;
-        stackedDeck = stack;
-        DeckGutter.Width = new GridLength(stack ? 0 : 24);
-        DeckJournal.Width = stack ? new GridLength(0) : new GridLength(0.83, GridUnitType.Star);
-        Grid.SetColumn(JournalPane, stack ? 0 : 2);
-        Grid.SetRow(JournalPane, stack ? 1 : 0);
-        JournalPane.Margin = stack ? new Thickness(0, 22, 0, 0) : new Thickness(0);
-        Activity.Height = stack ? 173 : 278;
+        if (e.Key != System.Windows.Input.Key.Enter || Target.IsDropDownOpen) return;
+        e.Handled = true;
+        StartPublisher(sender, e);
     }
+
+    private void ToggleOptions(object sender, RoutedEventArgs e)
+    {
+        bool show = OptionsPanel.Visibility != Visibility.Visible;
+        CheckLaunchButton.Content = "校验启动配置";
+        OptionsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePublishers();
+        Chevron.Data = System.Windows.Media.Geometry.Parse(show ? "M5 7 L10 12 15 7" : "M7 5 L12 10 7 15");
+    }
+
+    private void OptionsChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        CheckLaunchButton.Content = "校验启动配置";
+        bool inline = UseInput.IsChecked == true;
+        if (sender == UseInput || sender == UseFile)
+            UpdateTargets();
+        LaunchToml.Visibility = inline ? Visibility.Visible : Visibility.Collapsed;
+        int count = LaunchConfig.Lines(Overrides.Text).Length;
+        LaunchSummary.Text = string.Join("  ·  ", new[] { inline ? "独立 TOML" : "", count > 0 ? $"{count} 项覆盖" : "" }
+            .Where(part => part.Length > 0));
+        ResetButton.Visibility = count > 0 || inline || LaunchToml.Text.Length > 0
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateTargets()
+    {
+        var text = Target.Text;
+        Target.ItemsSource = UseInput.IsChecked == true ? null : hosts.Select(host => host.Preferred).ToArray();
+        Target.Text = text;
+    }
+
+    private void ResetOptions(object sender, RoutedEventArgs e)
+    {
+        UseFile.IsChecked = true;
+        LaunchToml.Clear();
+        Overrides.Clear();
+        OptionsChanged(sender, e);
+    }
+
+    // Omitting -F lets the CLI handle a missing default file on first launch.
+    private string? SelectedFile => string.Equals(config, defaultConfig, StringComparison.OrdinalIgnoreCase)
+        ? null : config;
+
+    private LaunchConfig CurrentLaunch()
+    {
+        if (UseInput.IsChecked != true && config is null)
+            throw new InvalidOperationException("请先选择配置文件，或填写独立 TOML。");
+        return LaunchConfig.Create(SelectedFile, UseInput.IsChecked == true ? LaunchToml.Text : null, Overrides.Text);
+    }
+
+    private async void CheckLaunch(object sender, RoutedEventArgs e)
+        => await Perform(async () =>
+        {
+            Notice.Visibility = Visibility.Collapsed;
+            var launch = CurrentLaunch();
+            var overrides = Overrides.Text;
+            CheckLaunchButton.Content = "校验启动配置";
+            await Checked([.. launch.Flags, "--check-config"], launch.File, launch.Input);
+            if (launch.Input == (UseInput.IsChecked == true ? LaunchToml.Text : null) && overrides == Overrides.Text)
+                CheckLaunchButton.Content = "校验通过";
+        });
 
     private void StartPublisher(object sender, RoutedEventArgs e)
     {
         try
         {
             var target = RequireTarget(Target.Text);
-            var selected = ChooseMode("发布 " + target, "授权方式");
-            if (selected is not null)
-                StartJob(new(target, [target, .. selected], config, false,
-                    hosts.FirstOrDefault(host => host.Preferred == target)?.Target ?? target));
+            var launch = CurrentLaunch();
+            string[] mode = LoginMode.SelectedIndex switch { 1 => ["--device-code"], 2 => ["--browser"], _ => [] };
+            var identity = launch.Input is null
+                ? hosts.FirstOrDefault(host => host.Preferred == target)?.Target ?? target : target;
+            StartJob(new(target, [.. launch.Flags, target, .. mode], launch.File, false, identity, launch.Input));
         }
         catch (Exception error) { Notify(error.Message, true); }
     }
 
     private void StartBackground(object sender, RoutedEventArgs e)
-        => StartJob(new("[background]", ["--background"], config, false, null));
+    {
+        try
+        {
+            var launch = CurrentLaunch();
+            StartJob(new("[background]", [.. launch.Flags, "--background"], launch.File, false, null, launch.Input));
+        }
+        catch (Exception error) { Notify(error.Message, true); }
+    }
 
     private static string RequireTarget(string? target)
     {
@@ -51,19 +113,11 @@ public partial class MainWindow
         return trimmed;
     }
 
-    private string[]? ChooseMode(string title, string field)
-    {
-        var dialog = new FormDialog(this, title, "首次连接需要核对服务器 TLS 指纹。", "继续");
-        var mode = dialog.Choices(field, new[] { "自动", "设备码", "本机浏览器" });
-        if (dialog.ShowDialog() != true) return null;
-        return mode.SelectedIndex switch { 1 => ["--device-code"], 2 => ["--browser"], _ => [] };
-    }
-
     private void AuthorizeCurrent(object sender, RoutedEventArgs e)
     {
         if (loginJob is not null)
         {
-            Notify("已有登录正在进行，请在连接页完成或取消。");
+            Notify("已有登录正在进行，请在发布页完成或取消。");
             return;
         }
         var dialog = new FormDialog(this, "保存授权", "授权完成后可以用此前保存的身份发布资源。", "登录");
@@ -74,7 +128,7 @@ public partial class MainWindow
         {
             var selected = RequireTarget(target.Text);
             string[] flags = mode.SelectedIndex switch { 1 => ["--device-code"], 2 => ["--browser"], _ => [] };
-            StartJob(new(selected, ["login", selected, .. flags], config, true, selected));
+            StartJob(new(selected, ["login", selected, .. flags], SelectedFile, true, selected));
         }
         catch (Exception error) { Notify(error.Message, true); }
     }
@@ -85,12 +139,11 @@ public partial class MainWindow
         {
             if (closing)
                 return;
-            if (job.Config is null)
-                throw new InvalidOperationException("请先读取或选择配置。");
             if (job.Login ? loginJob is not null : publishers.Any(other =>
                 other.Config == job.Config && other.Identity == job.Identity))
                 throw new InvalidOperationException("该操作已经在运行。");
 
+            Notice.Visibility = Visibility.Collapsed;
             var process = cli.Start(job.Args, job.Config);
             job.Process = process;
             job.Pid = process.Id;
@@ -109,7 +162,7 @@ public partial class MainWindow
                 UpdatePublishers();
             }
             Log(job, job.Login ? "授权中" : "正在连接");
-            var result = await cli.ReadAsync(process, null, line => Log(job, line),
+            var result = await cli.ReadAsync(process, job.Input, line => Log(job, line),
                 message => HandleEvent(job, message), captureOutput: false);
             if (!job.Cancelled && result.ExitCode != 0 && !authorization.Any(request => request.Job == job))
                 Notify($"{job.Label} 已退出（{result.ExitCode}）。请查看活动日志。", true);
@@ -204,7 +257,10 @@ public partial class MainWindow
         PublisherCount.Text = routes.Where(route => route.State == RouteState.Online)
             .Select(route => route.Target).Distinct().Count().ToString();
         PublisherSummary.Text = publishers.Count == 0 ? "" : $"{publishers.Count} 个进程";
-        NoPublishers.Visibility = publishers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoPublishers.Visibility = publishers.Count == 0 && activity.Count == 0 && OptionsPanel.Visibility != Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+        RoutePane.Visibility = publishers.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        JournalPane.Visibility = activity.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateAuthorization()
@@ -305,33 +361,29 @@ public partial class MainWindow
             return;
         var text = $"[{DateTime.Now:HH:mm:ss}] {job.Label}  {line}";
         text = text[..Math.Min(text.Length, 24000)];
-        activity.Enqueue(new(job, text));
+        activity.Enqueue(new(job.Key, text));
+        JournalPane.Visibility = Visibility.Visible;
+        NoPublishers.Visibility = Visibility.Collapsed;
         activitySize += text.Length + 2;
         while (activitySize > 64000)
             activitySize -= activity.Dequeue().Text.Length + 2;
-        if (inspectedJob is null || inspectedJob == job)
+        if (inspectedJob is null || inspectedJob == job.Key)
             AppendBounded(Activity, text, 24000);
     }
 
     private void InspectPublisher(object sender, SelectionChangedEventArgs e)
     {
-        if (PublisherGrid.SelectedItem is PublisherRoute route)
-        {
-            inspectedJob = route.Job;
-            ReloadActivity();
-        }
-    }
-
-    private void ShowAllLogs(object sender, RoutedEventArgs e)
-    {
-        PublisherGrid.UnselectAll();
-        inspectedJob = null;
+        var route = PublisherGrid.SelectedItem as PublisherRoute;
+        StopRoute.IsEnabled = route is not null;
+        inspectedJob = route?.Job.Key;
         ReloadActivity();
     }
 
+    private void ShowAllLogs(object sender, RoutedEventArgs e) => PublisherGrid.UnselectAll();
+
     private void ReloadActivity()
     {
-        ActivityTitle.Text = inspectedJob is null ? "活动日志" : $"进程日志 · {inspectedJob.Label}";
+        ActivityTitle.Text = PublisherGrid.SelectedItem is PublisherRoute route ? $"进程日志 · {route.Job.Label}" : "活动日志";
         AllLogs.Visibility = inspectedJob is null ? Visibility.Collapsed : Visibility.Visible;
         Activity.Clear();
         foreach (var line in activity.Where(line => inspectedJob is null || line.Job == inspectedJob))
@@ -351,6 +403,7 @@ public partial class MainWindow
         }
         activitySize = activity.Sum(line => line.Text.Length + 2);
         Activity.Clear();
+        UpdatePublishers();
     }
 
     private static void AppendBounded(TextBox output, string line, int limit)
@@ -422,7 +475,14 @@ public partial class MainWindow
         text.Length == 0 ? [] : text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
     private void ConsolePreset(object sender, RoutedEventArgs e)
-        => ConsoleArgs.Text = ((string)((Button)sender).Tag).Replace("|", Environment.NewLine);
+    {
+        var preset = (string)((Button)sender).Tag;
+        ConsoleArgs.Text = preset.Replace("|", Environment.NewLine);
+        if (preset.StartsWith("-F|-|", StringComparison.Ordinal))
+        {
+            ConsoleInput.Focus();
+        }
+    }
 
     private async void RunConsole(object sender, RoutedEventArgs e)
     {
@@ -432,7 +492,7 @@ public partial class MainWindow
             var args = Arguments(ConsoleArgs.Text);
             if (args.Length == 0 || args[0].Length == 0)
                 throw new InvalidOperationException("请输入命令参数。");
-            command = cli.Start(args, args[0] is "-F" or "trust" ? null : config);
+            command = cli.Start(args, LaunchConfig.HasOwnSource(args) ? null : SelectedFile);
             RunButton.IsEnabled = false;
             StopCommandButton.IsEnabled = true;
             ConsoleOutput.Clear();
@@ -461,8 +521,10 @@ public partial class MainWindow
     }
 }
 
-internal sealed class PublisherJob(string label, string[] args, string? config, bool login, string? identity)
+internal sealed class PublisherJob(string label, string[] args, string? config, bool login, string? identity, string? input = null)
 {
+    public Guid Key { get; } = Guid.NewGuid();
+    public string? Input { get; } = input;
     public string Label { get; } = label;
     public string[] Args { get; } = args;
     public string? Config { get; } = config;
@@ -471,11 +533,12 @@ internal sealed class PublisherJob(string label, string[] args, string? config, 
     public bool Cancelled { get; set; }
     public Process? Process { get; set; }
     public int Pid { get; set; }
-    public PublisherJob Restart() => new(Label, Args, Config, Login, Identity);
+    public PublisherJob Restart() => new(Label, Args, Config, Login, Identity, Input);
 }
 
 internal sealed class PublisherRoute(PublisherJob job, string label, string? target) : INotifyPropertyChanged
 {
+    public RouteHistory History { get; } = new();
     private RouteState state;
     public PublisherJob Job { get; } = job;
     public string Label { get; private set; } = label;
@@ -488,6 +551,7 @@ internal sealed class PublisherRoute(PublisherJob job, string label, string? tar
         set
         {
             if (state == value) return;
+            History.Record(value, Environment.TickCount64);
             state = value;
             ChangedAt = DateTime.Now.ToString("HH:mm:ss");
             PropertyChanged?.Invoke(this, new(nameof(ChangedAt)));
@@ -496,13 +560,7 @@ internal sealed class PublisherRoute(PublisherJob job, string label, string? tar
         }
     }
 
-    public string Status => State switch
-    {
-        RouteState.Online => "已连接",
-        RouteState.Retrying => "等待重连",
-        RouteState.Stopping => "正在停止",
-        _ => "正在连接",
-    };
+    public string Status => RouteHistory.Describe(State);
 
     public void AssignTarget(string value, bool keepAlias)
     {
@@ -515,7 +573,7 @@ internal sealed class PublisherRoute(PublisherJob job, string label, string? tar
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
-internal sealed record ActivityLine(PublisherJob Job, string Text);
+internal sealed record ActivityLine(Guid Job, string Text);
 
 internal abstract record AuthorizationRequest(PublisherJob Job);
 internal sealed record TrustRequest(PublisherJob Job, string Authority, string Fingerprint) : AuthorizationRequest(Job);

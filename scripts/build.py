@@ -32,8 +32,9 @@ def main():
     parser.add_argument("--arch", choices=["x64", "arm64"], default="x64")
     args = parser.parse_args()
     source = args.ssmcp_source.resolve()
-    if not (source / "Cargo.toml").is_file() or not (source / "src/client/desktop.rs").is_file():
-        parser.error("use the SSMCP checkout containing the desktop events interface")
+    required = ("Cargo.toml", "src/client/desktop.rs", "src/client/launch.rs")
+    if not all((source / name).is_file() for name in required):
+        parser.error("use the SSMCP checkout with desktop events and temporary launch options")
 
     if sys.platform.startswith("linux") and args.arch == "x64":
         rust_target = "x86_64-pc-windows-gnu"

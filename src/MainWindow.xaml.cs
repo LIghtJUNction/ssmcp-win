@@ -44,6 +44,7 @@ public partial class MainWindow : Window
         foreach (var name in PageNames)
             ((FrameworkElement)FindName(name + "Page")).Visibility = name == selected ? Visibility.Visible : Visibility.Collapsed;
         PageScroll.ScrollToTop();
+        CheckLaunchButton.Content = "校验启动配置";
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -87,6 +88,7 @@ public partial class MainWindow : Window
         if (closing)
             return;
         NoticeText.Text = message;
+        Notice.BorderBrush = (System.Windows.Media.Brush)FindResource(error ? "Danger" : "Accent");
         NoticeText.Foreground = (System.Windows.Media.Brush)FindResource(error ? "Danger" : "Text");
         Notice.Visibility = Visibility.Visible;
     }
@@ -124,6 +126,7 @@ public partial class MainWindow : Window
         if (!string.Equals(config, path, StringComparison.OrdinalIgnoreCase))
             Target.Text = "";
         config = path;
+        CheckLaunchButton.Content = "校验启动配置";
         ConfigPathText.Text = config;
         SetEditor(read.ValueKind == JsonValueKind.Null ? null : read.GetString());
         try { await RefreshTree(); }
@@ -208,8 +211,8 @@ public partial class MainWindow : Window
             hosts.Add(new HostRow(target, host.Text("alias")));
             mounts.AddRange(host.Rows("mounts").Select(row => ReadMount(row, target)));
         }
-        Target.ItemsSource = hosts.Select(host => host.Preferred).ToArray();
-        Target.Text = string.IsNullOrWhiteSpace(text)
+        UpdateTargets();
+        Target.Text = UseInput.IsChecked != true && string.IsNullOrWhiteSpace(text)
             ? hosts.FirstOrDefault(host => host.Target == tree.Text("primary"))?.Preferred ?? ""
             : text;
         MountGrid.ItemsSource = mounts;

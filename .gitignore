@@ -2,3 +2,6 @@
 /src/bin/
 /src/obj/
 *.user
+
+/tests/bin/
+/tests/obj/

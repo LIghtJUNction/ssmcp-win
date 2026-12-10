@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace Ssmcp.Windows;
 
@@ -12,6 +13,7 @@ public partial class MainWindow : Window
 {
     private readonly Cli cli = new();
     private readonly ObservableCollection<PublisherJob> publishers = [];
+    private readonly ObservableCollection<PublisherRoute> routes = [];
     private readonly List<AuthorizationRequest> authorization = [];
     private readonly List<HostRow> hosts = [];
     private PublisherJob? loginJob;
@@ -28,7 +30,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        PublisherGrid.ItemsSource = publishers;
+        PublisherGrid.ItemsSource = routes;
         EditorChanged(this, null);
     }
 
@@ -213,9 +215,25 @@ public partial class MainWindow : Window
         MountGrid.ItemsSource = mounts;
         ResourceGrid.ItemsSource = tree.Rows("resources").Select(row => new ResourceRow(
             row.Text("path") ?? "", row.Text("transport") ?? row.Text("kind") ?? "", row.Text("source") ?? "")).ToArray();
+        FilterResources(this, null);
         ConfigSources.Text = string.Join(Environment.NewLine, tree.Rows("sources").Select(row => row.GetString()));
         if (tree.TryGetProperty("unavailable", out var unavailable) && unavailable.GetInt32() > 0)
             Notify($"有 {unavailable.GetInt32()} 个导入源无法读取。");
+    }
+
+    private void FilterResources(object sender, TextChangedEventArgs? e)
+    {
+        var query = ResourceFilter?.Text.Trim() ?? "";
+        bool Matches(string value) => value.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+        if (MountGrid?.ItemsSource is { } mounts)
+            CollectionViewSource.GetDefaultView(mounts).Filter = query.Length == 0 ? null
+                : item => item is MountRow mount && (Matches(mount.Path) || Matches(mount.Scope)
+                    || Matches(mount.Source) || Matches(mount.SourceFile ?? ""));
+        if (ResourceGrid?.ItemsSource is { } resources)
+            CollectionViewSource.GetDefaultView(resources).Filter = query.Length == 0 ? null
+                : item => item is ResourceRow resource && (Matches(resource.Path)
+                    || Matches(resource.Type) || Matches(resource.Source));
     }
 
     private static MountRow ReadMount(JsonElement row, string? host)

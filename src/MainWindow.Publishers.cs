@@ -8,6 +8,25 @@ namespace Ssmcp.Windows;
 
 public partial class MainWindow
 {
+    private readonly Queue<ActivityLine> activity = [];
+    private PublisherJob? inspectedJob;
+    private int activitySize;
+    private bool stackedDeck;
+
+    private void ResizePublishDeck(object sender, SizeChangedEventArgs e)
+    {
+        var stack = e.NewSize.Width < 850;
+        if (stackedDeck == stack)
+            return;
+        stackedDeck = stack;
+        DeckGutter.Width = new GridLength(stack ? 0 : 24);
+        DeckJournal.Width = stack ? new GridLength(0) : new GridLength(0.83, GridUnitType.Star);
+        Grid.SetColumn(JournalPane, stack ? 0 : 2);
+        Grid.SetRow(JournalPane, stack ? 1 : 0);
+        JournalPane.Margin = stack ? new Thickness(0, 22, 0, 0) : new Thickness(0);
+        Activity.Height = stack ? 173 : 278;
+    }
+
     private void StartPublisher(object sender, RoutedEventArgs e)
     {
         try
@@ -75,7 +94,6 @@ public partial class MainWindow
             var process = cli.Start(job.Args, job.Config);
             job.Process = process;
             job.Pid = process.Id;
-            job.Status = job.Login ? "授权中" : "正在连接";
             if (job.Login)
             {
                 loginJob = job;
@@ -87,16 +105,17 @@ public partial class MainWindow
             else
             {
                 publishers.Add(job);
+                routes.Add(new PublisherRoute(job, job.Label, null));
                 UpdatePublishers();
             }
-            Log(job.Label, job.Status);
-            var result = await cli.ReadAsync(process, null, line => Log(job.Label, line),
+            Log(job, job.Login ? "授权中" : "正在连接");
+            var result = await cli.ReadAsync(process, null, line => Log(job, line),
                 message => HandleEvent(job, message), captureOutput: false);
             if (!job.Cancelled && result.ExitCode != 0 && !authorization.Any(request => request.Job == job))
                 Notify($"{job.Label} 已退出（{result.ExitCode}）。请查看活动日志。", true);
             else if (!job.Cancelled && job.Login && result.ExitCode == 0)
                 Notify($"{job.Label} 已保存授权。");
-            Log(job.Label, job.Cancelled ? "已停止" : $"进程已退出（{result.ExitCode}）");
+            Log(job, job.Cancelled ? "已停止" : $"进程已退出（{result.ExitCode}）");
         }
         catch (Exception error) { Notify(error.Message, true); }
         finally
@@ -108,6 +127,8 @@ public partial class MainWindow
                 CancelLoginButton.Visibility = Visibility.Collapsed;
             }
             publishers.Remove(job);
+            foreach (var route in routes.Where(route => route.Job == job).ToArray())
+                routes.Remove(route);
             authorization.RemoveAll(request => request.Job == job && (request is not TrustRequest || job.Cancelled));
             if (!closing)
             {
@@ -126,15 +147,20 @@ public partial class MainWindow
         switch (message.Text("type"))
         {
             case "publisher" when message.Text("target") is { } target:
-                if (message.Text("state") == "connected")
+                var state = message.Text("state");
+                if (state is not ("connected" or "disconnected"))
+                    break;
+
+                var route = ObserveRoute(job, target);
+                var next = state == "connected" ? RouteState.Online : RouteState.Retrying;
+                if (next == RouteState.Online
+                    && authorization.RemoveAll(request => request is OAuthRequest && request.Job == job) > 0)
+                    UpdateAuthorization();
+                if (route.State != next)
                 {
-                    job.Connected.Add(target);
-                    if (authorization.RemoveAll(request => request is OAuthRequest && request.Job == job) > 0)
-                        UpdateAuthorization();
+                    route.State = next;
+                    Log(job, $"{target} · {route.Status}");
                 }
-                else if (message.Text("state") == "disconnected")
-                    job.Connected.Remove(target);
-                job.Status = job.Connected.Count > 0 ? $"已连接 · {job.Connected.Count}" : "等待重连";
                 UpdatePublishers();
                 break;
             case "trust" when message.Text("authority") is { } authority && message.Text("fingerprint") is { } fingerprint:
@@ -150,16 +176,34 @@ public partial class MainWindow
                 var code = message.Text("code");
                 authorization.RemoveAll(request => request is OAuthRequest && request.Job == job);
                 authorization.Add(new OAuthRequest(job, url, expires, code));
-                job.Status = code is null ? "等待浏览器授权" : "等待设备授权";
                 UpdateAuthorization();
                 break;
         }
     }
 
+    private PublisherRoute ObserveRoute(PublisherJob job, string target)
+    {
+        var existing = routes.FirstOrDefault(route => route.Job == job && route.Target == target);
+        if (existing is not null)
+            return existing;
+
+        var placeholder = routes.FirstOrDefault(route => route.Job == job && route.Target is null);
+        if (placeholder is not null)
+        {
+            placeholder.AssignTarget(target, job.Identity is not null);
+            return placeholder;
+        }
+
+        var created = new PublisherRoute(job, target, target);
+        routes.Add(created);
+        return created;
+    }
+
     private void UpdatePublishers()
     {
-        PublisherCount.Text = publishers.SelectMany(job => job.Connected).Distinct().Count().ToString();
-        PublisherSummary.Text = publishers.Count == 0 ? "没有运行中的发布" : $"{publishers.Count} 个发布进程";
+        PublisherCount.Text = routes.Where(route => route.State == RouteState.Online)
+            .Select(route => route.Target).Distinct().Count().ToString();
+        PublisherSummary.Text = publishers.Count == 0 ? "" : $"{publishers.Count} 个进程";
         NoPublishers.Visibility = publishers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -229,12 +273,15 @@ public partial class MainWindow
 
     private void StopPublisher(object sender, RoutedEventArgs e)
     {
-        if (PublisherGrid.SelectedItem is not PublisherJob job)
+        if (PublisherGrid.SelectedItem is not PublisherRoute route)
         {
-            Notify("请先选择要停止的发布进程。");
+            Notify("请先选择发布线路。");
             return;
         }
-        StopJob(job);
+        var count = routes.Count(item => item.Job == route.Job);
+        if (count > 1 && !Confirm("停止后台发布", $"此进程管理 {count} 条发布线路，停止后这些线路会一起断开。", "停止进程"))
+            return;
+        StopJob(route.Job);
     }
 
     private void StopJob(PublisherJob job)
@@ -243,20 +290,68 @@ public partial class MainWindow
         {
             Cli.Stop(job.Process);
             job.Cancelled = true;
-            job.Status = "正在停止";
+            foreach (var route in routes.Where(route => route.Job == job))
+                route.State = RouteState.Stopping;
+            UpdatePublishers();
             authorization.RemoveAll(request => request.Job == job);
             UpdateAuthorization();
         }
         catch (Exception error) { Notify(error.Message, true); }
     }
 
-    private void Log(string label, string line)
+    private void Log(PublisherJob job, string line)
     {
-        if (!closing)
-            AppendBounded(Activity, $"[{DateTime.Now:HH:mm:ss}] {label}  {line}", 24000);
+        if (closing)
+            return;
+        var text = $"[{DateTime.Now:HH:mm:ss}] {job.Label}  {line}";
+        text = text[..Math.Min(text.Length, 24000)];
+        activity.Enqueue(new(job, text));
+        activitySize += text.Length + 2;
+        while (activitySize > 64000)
+            activitySize -= activity.Dequeue().Text.Length + 2;
+        if (inspectedJob is null || inspectedJob == job)
+            AppendBounded(Activity, text, 24000);
     }
 
-    private void ClearActivity(object sender, RoutedEventArgs e) => Activity.Clear();
+    private void InspectPublisher(object sender, SelectionChangedEventArgs e)
+    {
+        if (PublisherGrid.SelectedItem is PublisherRoute route)
+        {
+            inspectedJob = route.Job;
+            ReloadActivity();
+        }
+    }
+
+    private void ShowAllLogs(object sender, RoutedEventArgs e)
+    {
+        PublisherGrid.UnselectAll();
+        inspectedJob = null;
+        ReloadActivity();
+    }
+
+    private void ReloadActivity()
+    {
+        ActivityTitle.Text = inspectedJob is null ? "活动日志" : $"进程日志 · {inspectedJob.Label}";
+        AllLogs.Visibility = inspectedJob is null ? Visibility.Collapsed : Visibility.Visible;
+        Activity.Clear();
+        foreach (var line in activity.Where(line => inspectedJob is null || line.Job == inspectedJob))
+            AppendBounded(Activity, line.Text, 24000);
+    }
+
+    private void ClearActivity(object sender, RoutedEventArgs e)
+    {
+        if (inspectedJob is null)
+            activity.Clear();
+        else
+        {
+            var otherJobs = activity.Where(line => line.Job != inspectedJob).ToArray();
+            activity.Clear();
+            foreach (var line in otherJobs)
+                activity.Enqueue(line);
+        }
+        activitySize = activity.Sum(line => line.Text.Length + 2);
+        Activity.Clear();
+    }
 
     private static void AppendBounded(TextBox output, string line, int limit)
     {
@@ -366,9 +461,8 @@ public partial class MainWindow
     }
 }
 
-internal sealed class PublisherJob(string label, string[] args, string? config, bool login, string? identity) : INotifyPropertyChanged
+internal sealed class PublisherJob(string label, string[] args, string? config, bool login, string? identity)
 {
-    private string status = "";
     public string Label { get; } = label;
     public string[] Args { get; } = args;
     public string? Config { get; } = config;
@@ -377,19 +471,51 @@ internal sealed class PublisherJob(string label, string[] args, string? config, 
     public bool Cancelled { get; set; }
     public Process? Process { get; set; }
     public int Pid { get; set; }
-    public HashSet<string> Connected { get; } = [];
-    public string Status
+    public PublisherJob Restart() => new(Label, Args, Config, Login, Identity);
+}
+
+internal sealed class PublisherRoute(PublisherJob job, string label, string? target) : INotifyPropertyChanged
+{
+    private RouteState state;
+    public PublisherJob Job { get; } = job;
+    public string Label { get; private set; } = label;
+    public string? Target { get; private set; } = target;
+    public string ProcessLabel => Job.Identity is null ? $"后台进程 {Job.Pid}" : $"PID {Job.Pid}";
+    public string ChangedAt { get; private set; } = DateTime.Now.ToString("HH:mm:ss");
+    public RouteState State
     {
-        get => status;
+        get => state;
         set
         {
-            status = value;
+            if (state == value) return;
+            state = value;
+            ChangedAt = DateTime.Now.ToString("HH:mm:ss");
+            PropertyChanged?.Invoke(this, new(nameof(ChangedAt)));
+            PropertyChanged?.Invoke(this, new(nameof(State)));
             PropertyChanged?.Invoke(this, new(nameof(Status)));
         }
     }
-    public PublisherJob Restart() => new(Label, Args, Config, Login, Identity);
+
+    public string Status => State switch
+    {
+        RouteState.Online => "已连接",
+        RouteState.Retrying => "等待重连",
+        RouteState.Stopping => "正在停止",
+        _ => "正在连接",
+    };
+
+    public void AssignTarget(string value, bool keepAlias)
+    {
+        Target = value;
+        if (!keepAlias || Label == value) Label = value;
+        else Label = $"{Label}  ·  {value}";
+        PropertyChanged?.Invoke(this, new(nameof(Label)));
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 }
+
+internal sealed record ActivityLine(PublisherJob Job, string Text);
 
 internal abstract record AuthorizationRequest(PublisherJob Job);
 internal sealed record TrustRequest(PublisherJob Job, string Authority, string Fingerprint) : AuthorizationRequest(Job);

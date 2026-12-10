@@ -6,6 +6,9 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Ssmcp.Windows;
 
@@ -39,6 +42,64 @@ public partial class MainWindow : Window
 
     private static readonly string[] PageNames = ["Connect", "Resources", "Accounts", "Config", "Console"];
 
+    private void ToggleMenu(object sender, RoutedEventArgs e)
+    {
+        if (ConnectPage.Visibility != Visibility.Visible)
+        {
+            ConnectNav.IsChecked = true;
+            ShowPage("Connect");
+            return;
+        }
+        bool show = Navigation.Visibility != Visibility.Visible;
+        SetMenu(show);
+        if (!show) MenuButton.Focus();
+    }
+
+    private void SetMenu(bool show)
+    {
+        bool opening = show && Navigation.Visibility != Visibility.Visible;
+        Navigation.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        bool home = ConnectPage.Visibility == Visibility.Visible;
+        string title = home ? show ? "收起菜单" : "打开菜单" : "返回发布";
+        MenuButton.ToolTip = title;
+        System.Windows.Automation.AutomationProperties.SetName(MenuButton, title);
+        MenuGlyph.Data = Geometry.Parse(!home ? "M17 10 H3 M9 4 L3 10 9 16" :
+            show ? "M5 5 L15 15 M5 15 L15 5" : "M2 7 H18 M2 13 H14");
+        if (opening) Reveal(Navigation);
+    }
+
+    private void WindowKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            ConnectNav.IsChecked = true;
+            adding = routes.Count > 0;
+            ArrangeStage();
+            ShowPage("Connect");
+            FocusTarget();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            if (Navigation.Visibility == Visibility.Visible) ToggleMenu(this, e);
+            else if (OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, e);
+            else if (LaunchActions.Visibility == Visibility.Visible) ToggleTools(this, e);
+            else if (adding) ToggleLauncher(this, e);
+            else return;
+        }
+        else return;
+        e.Handled = true;
+    }
+
+    private static void Reveal(UIElement element)
+    {
+        if (!SystemParameters.ClientAreaAnimation) return;
+        element.BeginAnimation(OpacityProperty, new DoubleAnimation(.45, 1, TimeSpan.FromMilliseconds(145))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
     private void Navigate(object sender, RoutedEventArgs e)
         => ShowPage((string)((RadioButton)sender).Tag);
 
@@ -46,7 +107,13 @@ public partial class MainWindow : Window
     {
         foreach (var name in PageNames)
             ((FrameworkElement)FindName(name + "Page")).Visibility = name == selected ? Visibility.Visible : Visibility.Collapsed;
-        if (selected == "Connect") Target.Focus();
+        SetMenu(selected != "Connect");
+        FileBar.Visibility = selected == "Config" ? Visibility.Visible : Visibility.Collapsed;
+        if (selected == "Connect")
+        {
+            if (Launcher.Visibility == Visibility.Visible) Target.Focus();
+            else AddTarget.Focus();
+        }
         PageScroll.ScrollToTop();
         CheckLaunchButton.Content = "校验启动配置";
     }

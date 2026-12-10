@@ -4,13 +4,13 @@
              StartupUri="MainWindow.xaml" ThemeMode="Dark">
     <Application.Resources>
         <BooleanToVisibilityConverter x:Key="WhenTrue"/>
-        <SolidColorBrush x:Key="Canvas" Color="#0D0F11"/>
+        <SolidColorBrush x:Key="Canvas" Color="#0A0B0C"/>
         <SolidColorBrush x:Key="Rail" Color="#131619"/>
-        <SolidColorBrush x:Key="Surface" Color="#181B1E"/>
+        <SolidColorBrush x:Key="Surface" Color="#17191B"/>
         <SolidColorBrush x:Key="Stroke" Color="#34393C"/>
         <SolidColorBrush x:Key="Text" Color="#F0F3F4"/>
         <SolidColorBrush x:Key="Muted" Color="#A3ABAF"/>
-        <SolidColorBrush x:Key="Accent" Color="#72E2C9"/>
+        <SolidColorBrush x:Key="Accent" Color="#9AE6D0"/>
         <SolidColorBrush x:Key="Danger" Color="#FF938B"/>
         <SolidColorBrush x:Key="Waiting" Color="#FFB469"/>
         <FontFamily x:Key="BodyFont">Segoe UI, Arial, Microsoft YaHei UI, Microsoft YaHei, Noto Sans, Noto Sans CJK SC</FontFamily>
@@ -105,6 +105,33 @@
             <Setter Property="Padding" Value="9,6"/>
             <Setter Property="FontSize" Value="13"/>
         </Style>
+        <Style x:Key="Circle" TargetType="Button" BasedOn="{StaticResource Quiet}">
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Ellipse Fill="{TemplateBinding Background}"/>
+                            <Ellipse x:Name="Feedback"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Feedback" Property="Fill" Value="#20FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Feedback" Property="Fill" Value="#26000000"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Feedback" Property="Stroke" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="Feedback" Property="StrokeThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="MenuAction" TargetType="Button" BasedOn="{StaticResource Quiet}">
             <Setter Property="Foreground" Value="{StaticResource Text}"/>
             <Setter Property="Padding" Value="10,8"/>
@@ -154,7 +181,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Socket" Background="Transparent" Padding="0,0,10,0" CornerRadius="4">
+                        <Border x:Name="Socket" Background="Transparent" Padding="0" CornerRadius="4">
                             <ContentPresenter VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -254,6 +281,14 @@
                                 <Setter TargetName="Arrow" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="Arrow" Property="Width" Value="32"/>
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsEditable" Value="True"/>
+                                    <Condition Property="HasItems" Value="False"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Arrow" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="PART_EditableTextBox" Property="Margin" Value="12,0,3,0"/>
+                            </MultiTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Frame" Property="BorderBrush" Value="#747F85"/>
                             </Trigger>

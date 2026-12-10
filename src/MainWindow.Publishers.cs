@@ -44,9 +44,10 @@ public partial class MainWindow
         if (inline && sender == UseInput) RevealOptions();
         int count = LaunchConfig.Lines(Overrides.Text).Length;
         var source = inline ? "独立 TOML" : LaunchToml.Text.Length > 0 ? "当前文件 · TOML 草稿未启用" : "";
-        LaunchSummary.Text = string.Join("  ·  ", new[] { source, count > 0 ? $"{count} 项覆盖" : "" }
+        string mode = LoginMode.SelectedIndex switch { 1 => "设备码授权", 2 => "浏览器授权", _ => "" };
+        LaunchSummary.Text = string.Join("  ·  ", new[] { mode, source, count > 0 ? $"{count} 项覆盖" : "" }
             .Where(part => part.Length > 0));
-        ResetButton.Visibility = count > 0 || inline || LaunchToml.Text.Length > 0
+        ResetButton.Visibility = LaunchSummary.Text.Length > 0
             ? Visibility.Visible : Visibility.Collapsed;
         ArrangeStage();
     }
@@ -60,6 +61,7 @@ public partial class MainWindow
 
     private void ResetOptions(object sender, RoutedEventArgs e)
     {
+        LoginMode.SelectedIndex = 0;
         UseFile.IsChecked = true;
         LaunchToml.Clear();
         Overrides.Clear();
@@ -165,10 +167,14 @@ public partial class MainWindow
             }
             else
             {
-                if (OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, new RoutedEventArgs());
+                CloseTools();
+                if (ConnectPage.IsVisible) SetMenu(false);
+                adding = false;
                 publishers.Add(job);
                 routes.Add(new PublisherRoute(job, job.Label, null));
+                page = (routes.Count - 1) / PageSize;
                 UpdatePublishers();
+                if (ConnectPage.IsVisible) AddTarget.Focus();
             }
             Log(job, job.Login ? "授权中" : "正在连接");
             var result = await cli.ReadAsync(process, job.Input, line => Log(job, line),
@@ -371,10 +377,7 @@ public partial class MainWindow
         while (activitySize > 64000)
             activitySize -= activity.Dequeue().Text.Length + 2;
         if (inspectedJob is null || inspectedJob == job.Key)
-        {
-            Latest.Text = text;
             AppendBounded(Activity, text, 24000);
-        }
     }
 
     private void InspectPublisher(object sender, SelectionChangedEventArgs e)
@@ -392,12 +395,8 @@ public partial class MainWindow
         ActivityTitle.Text = inspectedJob is null ? "日志" : "进程日志";
         AllLogs.Visibility = inspectedJob is null ? Visibility.Collapsed : Visibility.Visible;
         Activity.Clear();
-        Latest.Text = "";
         foreach (var line in activity.Where(line => inspectedJob is null || line.Job == inspectedJob))
-        {
-            Latest.Text = line.Text;
             AppendBounded(Activity, line.Text, 24000);
-        }
     }
 
     private void ClearActivity(object sender, RoutedEventArgs e)
@@ -413,7 +412,7 @@ public partial class MainWindow
         }
         activitySize = activity.Sum(line => line.Text.Length + 2);
         Activity.Clear();
-        Latest.Text = "";
+        if (activity.Count == 0 && Activity.Visibility == Visibility.Visible) ToggleJournal(this, e);
         UpdatePublishers();
     }
 

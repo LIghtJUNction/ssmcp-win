@@ -39,6 +39,8 @@ public sealed class HistoryStrip : Slider
         };
         IsVisibleChanged += (_, _) => Wake();
         Unloaded += (_, _) => timer.Stop();
+        MouseEnter += (_, _) => InvalidateVisual();
+        MouseLeave += (_, _) => InvalidateVisual();
         IsKeyboardFocusedChanged += (_, _) => InvalidateVisual();
         LostKeyboardFocus += (_, _) => ResetProbe();
         LostMouseCapture += (_, _) => ResetProbe();
@@ -112,7 +114,7 @@ public sealed class HistoryStrip : Slider
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Key is Key.Escape or Key.End)
+        if (e.Key == Key.End || (e.Key == Key.Escape && (Probe.HasValue || IsMouseCaptured)))
         {
             ResetProbe();
             e.Handled = true;
@@ -127,7 +129,7 @@ public sealed class HistoryStrip : Slider
         var waiting = (Brush)FindResource("Waiting");
         var muted = (Brush)FindResource("Muted");
         var tick = new Pen((Brush)FindResource("Stroke"), 1);
-        var connected = new Pen(accent, 2);
+        var connected = new Pen(focus == 0 ? muted : accent, 1.5);
         var retry = new Pen(waiting, 2.5) { DashStyle = new DashStyle([2, 1.5], 0) };
         var pending = new Pen(muted, 1.4) { DashStyle = DashStyles.Dot };
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
@@ -147,7 +149,7 @@ public sealed class HistoryStrip : Slider
             double y = lane * (i + .5);
             bool selected = (focus & (1 << i)) != 0;
             dc.PushOpacity(focus == 0 || selected ? 1 : .32);
-            for (int j = 0; j <= 12; j++)
+            for (int j = 0; j <= 12 && (IsMouseOver || IsKeyboardFocused || Probe.HasValue); j++)
             {
                 double x = X(j / 12d);
                 double size = j % 3 == 0 ? 5 : 2;
@@ -155,6 +157,7 @@ public sealed class HistoryStrip : Slider
             }
 
             var track = tracks[i];
+            if (!selected) dc.PushOpacity(.6);
             foreach (var segment in track.Segments(now))
             {
                 var pen = segment.State switch
@@ -165,6 +168,8 @@ public sealed class HistoryStrip : Slider
                 };
                 dc.DrawLine(pen, new(X(segment.Start), y), new(X(segment.End), y));
             }
+
+            if (!selected) dc.Pop();
 
             // Animation age belongs to the event, never to the row index or page.
             var last = track.Changes[^1];

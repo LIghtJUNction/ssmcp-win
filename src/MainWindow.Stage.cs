@@ -8,9 +8,48 @@ public partial class MainWindow
 {
     private const int PageSize = 4;
     private int page;
+    private bool adding;
     private PublisherRoute[] visible = [];
 
     private void FitStage(object sender, SizeChangedEventArgs e) => ArrangeStage();
+
+    private void FocusTarget()
+    {
+        Target.Focus();
+        if (Target.Template.FindName("PART_EditableTextBox", Target) is TextBox field)
+            field.SelectAll();
+    }
+
+    private void ToggleLauncher(object sender, RoutedEventArgs e)
+    {
+        if (adding) CloseTools();
+        adding = !adding;
+        ArrangeStage();
+        if (adding)
+        {
+            Reveal(Launcher);
+            FocusTarget();
+            PageScroll.ScrollToTop();
+        }
+        else AddTarget.Focus();
+    }
+
+    private void CloseTools()
+    {
+        if (LaunchActions.Visibility == Visibility.Visible)
+            ToggleTools(this, new RoutedEventArgs());
+    }
+
+    private void ToggleTools(object sender, RoutedEventArgs e)
+    {
+        bool show = LaunchActions.Visibility != Visibility.Visible;
+        if (!show && OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, e);
+        LaunchActions.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ToolsButton.Foreground = (Brush)FindResource(show ? "Accent" : "Muted");
+        ArrangeStage();
+        if (show) Reveal(LaunchActions);
+        else ToolsButton.Focus();
+    }
 
     private void ArrangeStage()
     {
@@ -22,25 +61,30 @@ public partial class MainWindow
         Overrides.Height = Math.Clamp(height - 480, 48, 66);
 
         bool live = routes.Count > 0;
-        bool open = OptionsPanel.Visibility == Visibility.Visible;
-        bool compact = live || open || AuthorizationBanner.Visibility == Visibility.Visible ||
-            (activity.Count > 0 && Activity.Visibility == Visibility.Visible);
-        int reserved = (activity.Count > 0 ? 55 : 0) + (ResetButton.Visibility == Visibility.Visible ? 34 : 0);
-        double top = compact ? 12 : Math.Clamp((height - reserved - 310) / 2, 24, 380);
-        Launcher.Margin = new Thickness(0, top, 0, 0);
-        Launcher.MaxWidth = compact ? 960 : 620;
-        LaunchTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        Target.FontSize = compact ? 19 : 28;
-        Address.Height = compact ? 46 : 60;
-        ConnectButton.Height = compact ? 38 : 44;
-        Grid.SetColumnSpan(Address, compact ? 1 : 2);
-        Grid.SetRow(LaunchActions, compact ? 0 : 1);
-        Grid.SetColumn(LaunchActions, compact ? 1 : 0);
-        Grid.SetColumnSpan(LaunchActions, compact ? 1 : 2);
-        LaunchActions.Margin = compact ? new Thickness(16, 0, 0, 0) : new Thickness(-12, 14, 0, 0);
+        bool show = !live || adding;
+        bool simple = !live && OptionsPanel.Visibility != Visibility.Visible &&
+            AuthorizationBanner.Visibility != Visibility.Visible &&
+            (activity.Count == 0 || Activity.Visibility != Visibility.Visible);
+        int reserved = (activity.Count > 0 ? 52 : 0) + (show && ResetButton.Visibility == Visibility.Visible ? 36 : 0);
+        Launcher.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Mark.Visibility = simple ? Visibility.Visible : Visibility.Collapsed;
+        Launcher.MaxWidth = simple ? 536 : 744;
+        Address.Height = simple ? 64 : 56;
+        ConnectButton.Width = ConnectButton.Height = simple ? 44 : 38;
+        Launcher.Margin = new Thickness(0, simple ? Math.Max(16, (height - reserved - 372) / 2) : 8, 0, 0);
+        string caption = adding ? "收起" : "添加目标";
+        if (AddCaption.Text != caption)
+        {
+            AddCaption.Text = caption;
+            AddTarget.ToolTip = adding ? "收起  Esc" : "添加目标  Ctrl+N";
+            AddIcon.Data = Geometry.Parse(adding ? "M4 10 H16" : "M4 10 H16 M10 4 V16");
+        }
 
-        // Both the target list and the timeline divide this height into equal rows.
-        var lane = Math.Clamp((height - reserved - 300) / PageSize, 52, 98);
+        // Use a shared row height so a point on the plot always matches the adjacent target.
+        double lane = Math.Clamp((height - reserved - (adding ? 290 : 228)) / PageSize, 48, 74);
+        double top = adding || AuthorizationBanner.Visibility == Visibility.Visible || Activity.Visibility == Visibility.Visible
+            ? 20 : Math.Clamp((height - reserved - 275 - visible.Length * lane) / 2, 12, 145);
+        Stage.Margin = new Thickness(0, top, 0, 0);
         SceneHeight.Height = new GridLength(visible.Length * Math.Floor(lane));
     }
 
@@ -57,6 +101,8 @@ public partial class MainWindow
     private void UpdatePublishers()
     {
         bool active = routes.Count > 0;
+        if (!active) adding = false;
+        bool first = active && Stage.Visibility != Visibility.Visible;
         Stage.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         JournalPane.Visibility = activity.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         int pages = Math.Max(1, (routes.Count + PageSize - 1) / PageSize);
@@ -74,6 +120,7 @@ public partial class MainWindow
         }
         ArrangeStage();
         DisplayMoment();
+        if (first) Reveal(Stage);
     }
 
     private void DisplayMoment()
@@ -84,7 +131,7 @@ public partial class MainWindow
         var now = DateTime.Now;
         bool history = moment.HasValue;
         ProbeTime.Text = moment is long at ? now.AddMilliseconds(at - Environment.TickCount64).ToString("HH:mm:ss")
-            : "拖动回看";
+            : "";
         PublisherCount.Text = history ? "回看中" :
             $"{routes.Count(r => r.State == RouteState.Online)} / {routes.Count}  已连接";
         var index = PublisherGrid.SelectedIndex;
@@ -118,6 +165,7 @@ public partial class MainWindow
         Activity.Visibility = ClearLog.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         LogArrow.Data = Geometry.Parse(show ? "M5 7 L10 12 15 7" : "M7 5 L12 10 7 15");
         ArrangeStage();
+        if (show) Reveal(Activity);
         if (show) Dispatcher.InvokeAsync(() => PageScroll.ScrollToBottom(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 }

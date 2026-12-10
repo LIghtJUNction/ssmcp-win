@@ -43,7 +43,8 @@ public partial class MainWindow
         LaunchToml.Visibility = inline ? Visibility.Visible : Visibility.Collapsed;
         if (inline && sender == UseInput) RevealOptions();
         int count = LaunchConfig.Lines(Overrides.Text).Length;
-        LaunchSummary.Text = string.Join("  ·  ", new[] { inline ? "独立 TOML" : "", count > 0 ? $"{count} 项覆盖" : "" }
+        var source = inline ? "独立 TOML" : LaunchToml.Text.Length > 0 ? "当前文件 · TOML 草稿未启用" : "";
+        LaunchSummary.Text = string.Join("  ·  ", new[] { source, count > 0 ? $"{count} 项覆盖" : "" }
             .Where(part => part.Length > 0));
         ResetButton.Visibility = count > 0 || inline || LaunchToml.Text.Length > 0
             ? Visibility.Visible : Visibility.Collapsed;
@@ -156,6 +157,7 @@ public partial class MainWindow
             if (job.Login)
             {
                 loginJob = job;
+                LoginButton.Visibility = Visibility.Collapsed;
                 CancelLoginButton.Visibility = Visibility.Visible;
                 ConnectNav.IsChecked = true;
                 ShowPage("Connect");
@@ -185,6 +187,7 @@ public partial class MainWindow
             {
                 loginJob = null;
                 CancelLoginButton.Visibility = Visibility.Collapsed;
+                LoginButton.Visibility = Visibility.Visible;
             }
             publishers.Remove(job);
             foreach (var route in routes.Where(route => route.Job == job).ToArray())
@@ -263,6 +266,7 @@ public partial class MainWindow
     {
         var next = authorization.FirstOrDefault();
         AuthorizationBanner.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+        ArrangeStage();
         if (next is not null)
             Dispatcher.InvokeAsync(() => AuthorizationBanner.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
         ReviewTrustButton.Visibility = next is TrustRequest ? Visibility.Visible : Visibility.Collapsed;
@@ -327,6 +331,7 @@ public partial class MainWindow
 
     private void StopPublisher(object sender, RoutedEventArgs e)
     {
+        if (Strip.Probe.HasValue) return;
         if (PublisherGrid.SelectedItem is not PublisherRoute route)
         {
             Notify("请先选择发布线路。");
@@ -579,12 +584,17 @@ internal sealed class PublisherRoute(PublisherJob job, string label, string? tar
     public string Status => RouteHistory.Describe(State);
 
     private long? probe;
-    public RouteState? DisplayState => probe is long at ? History.At(at) : State;
+    private RouteHistory? snapshot;
+    public RouteHistory DisplayHistory => snapshot ?? History;
+    public RouteState? DisplayState => probe is long at ? DisplayHistory.At(at) : State;
     public string DisplayStatus => DisplayState is RouteState recorded ? RouteHistory.Describe(recorded) : "尚无记录";
     public string DisplayTime => probe is null ? ChangedAt : "";
 
     public void Preview(long? moment)
     {
+        // Live pruning must not remove an interval while it is being inspected.
+        if (moment is null) snapshot = null;
+        else snapshot ??= History.Snapshot();
         probe = moment;
         PropertyChanged?.Invoke(this, new(nameof(DisplayState)));
         PropertyChanged?.Invoke(this, new(nameof(DisplayStatus)));

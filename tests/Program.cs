@@ -40,3 +40,31 @@ for (int i = 0; i < 1_000; i++)
     history.Record(i % 2 == 0 ? RouteState.Online : RouteState.Retrying, 66_000 + i);
 Check(history.Changes.Count <= 256 && history.At(66_999) == RouteState.Retrying, "Bounded event history");
 Console.WriteLine("Launch configuration and route history checks passed.");
+
+var lane = new RouteHistory(15_000);
+lane.Record(RouteState.Online, 30_000);
+lane.Record(RouteState.Retrying, 45_000);
+lane.Record(RouteState.Online, 75_000);
+Check(lane.Segments(15_000).Count() == 0, "No line before recording starts");
+Check(lane.Segments(60_000).SequenceEqual(new[] {
+    (.25, .50, RouteState.Connecting),
+    (.50, .75, RouteState.Online),
+    (.75, 1.0, RouteState.Retrying)
+}), "Freeze the replay window and clip events after the probe origin");
+Check(lane.Segments(90_000).SequenceEqual(new[] {
+    (0.0, .25, RouteState.Online),
+    (.25, .75, RouteState.Retrying),
+    (.75, 1.0, RouteState.Online)
+}), "Reconnect must appear on the same clock as the target label");
+Check(lane.Segments(150_000).Single() == (0, 1, RouteState.Online), "Stable connection spans the lane");
+lane.Record(RouteState.Retrying, 151_000);
+lane.Record(RouteState.Stopping, 151_000);
+Check(lane.Segments(152_000).All(segment => segment.End > segment.Start && segment.State != RouteState.Retrying),
+    "Co-timed events should not draw a false retry interval");
+var live = new RouteHistory(0);
+live.Record(RouteState.Online, 5_000);
+var replay = live.Snapshot();
+live.Record(RouteState.Retrying, 66_000);
+Check(live.At(1_000) is null && replay.At(1_000) == RouteState.Connecting, "Pruning changed a frozen replay");
+Check(replay.Segments(60_000).Count() == 2 && live.At(66_000) == RouteState.Retrying, "Live events must continue during replay");
+Console.WriteLine("Timeline and replay checks passed.");

@@ -14,34 +14,34 @@ public partial class MainWindow
 
     private void ArrangeStage()
     {
-        if (Stage is null || Composer is null || OptionsPanel is null || ConsoleOutput is null) return;
-        bool active = routes.Count > 0;
+        if (Launcher is null || ConsoleOutput is null) return;
+        double height = Root.ActualHeight;
+        TomlEditor.Height = Math.Clamp(height - 256, 248, 940);
+        ConsoleOutput.Height = Math.Clamp(height - 384, 132, 820);
+        LaunchToml.Height = Math.Clamp(height - 465, 70, 116);
+        Overrides.Height = Math.Clamp(height - 480, 48, 66);
+
+        bool live = routes.Count > 0;
         bool open = OptionsPanel.Visibility == Visibility.Visible;
-        double h = Root.ActualHeight;
-        bool row = active || (open && h < 707);
-        TomlEditor.Height = Math.Clamp(h - 286, 275, 940);
-        ConsoleOutput.Height = Math.Clamp(h - 417, 185, 820);
-        double reserved = (activity.Count > 0 ? 53 : 0) +
-            (ResetButton.Visibility == Visibility.Visible ? 33 : 0);
-        double editingHeight = active ? 256 : row ? 0 : Math.Clamp(h - reserved -
-            (UseInput.IsChecked == true ? 531 : 407), 166, 425);
-        SceneHeight.Height = new GridLength(open ? editingHeight :
-            active ? Math.Clamp(h - reserved - 323, 218, 626)
-                   : Math.Clamp(h - reserved - 201, 305, 740));
-        DestWidth.Width = new GridLength(active ? Math.Clamp(ActualWidth * .254, 219, 330)
-            : Math.Clamp(ActualWidth * .358, 330, 455));
-        Grid.SetColumn(Composer, row ? 0 : 1);
-        Grid.SetColumnSpan(Composer, row ? 2 : 1);
-        Grid.SetRow(Composer, row ? 2 : 0);
-        Composer.Margin = row ? new Thickness(0, 8, 0, 0) : new Thickness(26, 0, 6, 0);
-        LaunchTitle.Visibility = row ? Visibility.Collapsed : Visibility.Visible;
-        Address.Height = row ? 52 : 62;
-        Target.FontSize = row ? 20 : 28;
-        Grid.SetColumnSpan(Address, row ? 1 : 2);
-        Grid.SetRow(LaunchActions, row ? 1 : 2);
-        Grid.SetColumn(LaunchActions, row ? 1 : 0);
-        Grid.SetColumnSpan(LaunchActions, row ? 1 : 2);
-        LaunchActions.Margin = row ? new Thickness(20, 0, 0, 0) : new Thickness(-9, 18, 0, 0);
+        bool compact = live || open || AuthorizationBanner.Visibility == Visibility.Visible ||
+            (activity.Count > 0 && Activity.Visibility == Visibility.Visible);
+        int reserved = (activity.Count > 0 ? 55 : 0) + (ResetButton.Visibility == Visibility.Visible ? 34 : 0);
+        double top = compact ? 12 : Math.Clamp((height - reserved - 310) / 2, 24, 380);
+        Launcher.Margin = new Thickness(0, top, 0, 0);
+        Launcher.MaxWidth = compact ? 960 : 620;
+        LaunchTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        Target.FontSize = compact ? 19 : 28;
+        Address.Height = compact ? 46 : 60;
+        ConnectButton.Height = compact ? 38 : 44;
+        Grid.SetColumnSpan(Address, compact ? 1 : 2);
+        Grid.SetRow(LaunchActions, compact ? 0 : 1);
+        Grid.SetColumn(LaunchActions, compact ? 1 : 0);
+        Grid.SetColumnSpan(LaunchActions, compact ? 1 : 2);
+        LaunchActions.Margin = compact ? new Thickness(16, 0, 0, 0) : new Thickness(-12, 14, 0, 0);
+
+        // Both the target list and the timeline divide this height into equal rows.
+        var lane = Math.Clamp((height - reserved - 300) / PageSize, 52, 98);
+        SceneHeight.Height = new GridLength(visible.Length * Math.Floor(lane));
     }
 
     private void NextPage(object sender, RoutedEventArgs e) => MovePage(1);
@@ -57,7 +57,7 @@ public partial class MainWindow
     private void UpdatePublishers()
     {
         bool active = routes.Count > 0;
-        PublisherGrid.Visibility = TimeBar.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        Stage.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         JournalPane.Visibility = activity.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         int pages = Math.Max(1, (routes.Count + PageSize - 1) / PageSize);
         page = Math.Min(page, pages - 1);
@@ -66,7 +66,7 @@ public partial class MainWindow
         var next = routes.Skip(page * PageSize).Take(PageSize).ToArray();
         if (!visible.SequenceEqual(next))
         {
-            Strip.Value = 0;
+            Strip.ResetProbe();
             var selected = PublisherGrid.SelectedItem;
             visible = next;
             PublisherGrid.ItemsSource = next;
@@ -84,8 +84,8 @@ public partial class MainWindow
         var now = DateTime.Now;
         bool history = moment.HasValue;
         ProbeTime.Text = moment is long at ? now.AddMilliseconds(at - Environment.TickCount64).ToString("HH:mm:ss")
-            : Strip.IsMouseOver ? "按住回看" : "现在";
-        PublisherCount.Text = history ? $"回看  {ProbeTime.Text}" : routes.Count == 0 ? "未发布" :
+            : "拖动回看";
+        PublisherCount.Text = history ? "回看中" :
             $"{routes.Count(r => r.State == RouteState.Online)} / {routes.Count}  已连接";
         var index = PublisherGrid.SelectedIndex;
         var count = selected is null ? 0 : routes.Count(r => r.Job == selected.Job);
@@ -95,8 +95,7 @@ public partial class MainWindow
         if (impact)
             for (int i = 0; i < visible.Length; i++)
                 if (visible[i].Job == selected!.Job) mask |= 1 << i;
-        Strip.SetRoutes(visible.Select(r => r.History).ToArray(), mask);
-        Field.Show(visible.Select(r => r.DisplayState).ToArray(), mask, history);
+        Strip.SetRoutes(visible.Select(r => r.DisplayHistory).ToArray(), mask);
         StopRoute.Visibility = selected is null || history ? Visibility.Collapsed : Visibility.Visible;
         ProcessInfo.Text = selected is null ? "" :
             $"PID {selected.Job.Pid}";
@@ -118,6 +117,7 @@ public partial class MainWindow
         bool show = Activity.Visibility != Visibility.Visible;
         Activity.Visibility = ClearLog.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         LogArrow.Data = Geometry.Parse(show ? "M5 7 L10 12 15 7" : "M7 5 L12 10 7 15");
+        ArrangeStage();
         if (show) Dispatcher.InvokeAsync(() => PageScroll.ScrollToBottom(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 }

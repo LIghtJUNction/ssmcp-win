@@ -139,8 +139,7 @@ public partial class MainWindow
         {
             if (closing)
                 return;
-            if (job.Login ? loginJob is not null : publishers.Any(other =>
-                other.Config == job.Config && other.Identity == job.Identity))
+            if (job.Login ? loginJob is not null : publishers.Any(job.SamePublication))
                 throw new InvalidOperationException("该操作已经在运行。");
 
             Notice.Visibility = Visibility.Collapsed;
@@ -254,8 +253,7 @@ public partial class MainWindow
 
     private void UpdatePublishers()
     {
-        PublisherCount.Text = routes.Where(route => route.State == RouteState.Online)
-            .Select(route => route.Target).Distinct().Count().ToString();
+        PublisherCount.Text = routes.Count(route => route.State == RouteState.Online).ToString();
         PublisherSummary.Text = publishers.Count == 0 ? "" : $"{publishers.Count} 个进程";
         NoPublishers.Visibility = publishers.Count == 0 && activity.Count == 0 && OptionsPanel.Visibility != Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
@@ -533,6 +531,17 @@ internal sealed class PublisherJob(string label, string[] args, string? config, 
     public bool Cancelled { get; set; }
     public Process? Process { get; set; }
     public int Pid { get; set; }
+    // A second launch to the same endpoint may publish a different device or mount set.
+    public bool SamePublication(PublisherJob other) =>
+        Config == other.Config && Identity == other.Identity && Input == other.Input
+        && Overrides(Args).SequenceEqual(Overrides(other.Args));
+
+    private static IEnumerable<string> Overrides(string[] arguments)
+    {
+        for (int i = 0; i + 1 < arguments.Length && arguments[i] == "--set"; i += 2)
+            yield return arguments[i + 1];
+    }
+
     public PublisherJob Restart() => new(Label, Args, Config, Login, Identity, Input);
 }
 

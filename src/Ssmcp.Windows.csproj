@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>SSMCP</AssemblyName>
+    <RootNamespace>Ssmcp.Windows</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>ssmcp.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="ssmcp.ico" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SsmcpCli)' != ''">
+    <Content Include="$(SsmcpCli)" Link="cli/ssmcp.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />
+  </ItemGroup>
+  <Target Name="RequireEmbeddedCli" BeforeTargets="Publish" Condition="!Exists('$(SsmcpCli)')">
+    <Error Text="Set SsmcpCli to the Windows ssmcp.exe built from the upstream source. See scripts/build.py." />
+  </Target>
+</Project>

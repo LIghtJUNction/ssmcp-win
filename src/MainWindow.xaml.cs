@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Ssmcp.Windows;
 
@@ -30,7 +32,12 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        PublisherGrid.ItemsSource = routes;
+        DeviceTitle.Text = Environment.MachineName;
+        Strip.Replayed += DisplayMoment;
+        Strip.MouseEnter += (_, _) => DisplayMoment();
+        Strip.MouseLeave += (_, _) => DisplayMoment();
+        Field.Pick += index => PublisherGrid.SelectedIndex = PublisherGrid.SelectedIndex == index ? -1 : index;
+        UpdatePublishers();
         EditorChanged(this, null);
     }
 
@@ -39,10 +46,24 @@ public partial class MainWindow : Window
     private void Navigate(object sender, RoutedEventArgs e)
         => ShowPage((string)((RadioButton)sender).Tag);
 
+    private int currentPage;
+
     private void ShowPage(string selected)
     {
         foreach (var name in PageNames)
             ((FrameworkElement)FindName(name + "Page")).Visibility = name == selected ? Visibility.Visible : Visibility.Collapsed;
+        int next = Array.IndexOf(PageNames, selected);
+        if (next != currentPage && SystemParameters.ClientAreaAnimation)
+        {
+            var view = (FrameworkElement)FindName(selected + "Page");
+            var shift = new TranslateTransform();
+            view.RenderTransform = shift;
+            var duration = TimeSpan.FromMilliseconds(210);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            shift.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(15 * Math.Sign(next - currentPage), 0, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        }
+        currentPage = next;
         PageScroll.ScrollToTop();
         CheckLaunchButton.Content = "校验启动配置";
     }
@@ -91,6 +112,7 @@ public partial class MainWindow : Window
         Notice.BorderBrush = (System.Windows.Media.Brush)FindResource(error ? "Danger" : "Accent");
         NoticeText.Foreground = (System.Windows.Media.Brush)FindResource(error ? "Danger" : "Text");
         Notice.Visibility = Visibility.Visible;
+        PageScroll.ScrollToTop();
     }
 
     private void DismissNotice(object sender, RoutedEventArgs e) => Notice.Visibility = Visibility.Collapsed;

@@ -25,8 +25,13 @@ public partial class MainWindow
         CheckLaunchButton.Content = "校验启动配置";
         OptionsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         UpdatePublishers();
+        if (show) RevealOptions();
+        else PageScroll.ScrollToTop();
         Chevron.Data = System.Windows.Media.Geometry.Parse(show ? "M5 7 L10 12 15 7" : "M7 5 L12 10 7 15");
     }
+
+    private void RevealOptions() => Dispatcher.InvokeAsync(() => OptionsPanel.BringIntoView(),
+        System.Windows.Threading.DispatcherPriority.Loaded);
 
     private void OptionsChanged(object sender, RoutedEventArgs e)
     {
@@ -36,11 +41,13 @@ public partial class MainWindow
         if (sender == UseInput || sender == UseFile)
             UpdateTargets();
         LaunchToml.Visibility = inline ? Visibility.Visible : Visibility.Collapsed;
+        if (inline && sender == UseInput) RevealOptions();
         int count = LaunchConfig.Lines(Overrides.Text).Length;
         LaunchSummary.Text = string.Join("  ·  ", new[] { inline ? "独立 TOML" : "", count > 0 ? $"{count} 项覆盖" : "" }
             .Where(part => part.Length > 0));
         ResetButton.Visibility = count > 0 || inline || LaunchToml.Text.Length > 0
             ? Visibility.Visible : Visibility.Collapsed;
+        ArrangeStage();
     }
 
     private void UpdateTargets()
@@ -156,6 +163,7 @@ public partial class MainWindow
             }
             else
             {
+                if (OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, new RoutedEventArgs());
                 publishers.Add(job);
                 routes.Add(new PublisherRoute(job, job.Label, null));
                 UpdatePublishers();
@@ -251,20 +259,12 @@ public partial class MainWindow
         return created;
     }
 
-    private void UpdatePublishers()
-    {
-        PublisherCount.Text = routes.Count(route => route.State == RouteState.Online).ToString();
-        PublisherSummary.Text = publishers.Count == 0 ? "" : $"{publishers.Count} 个进程";
-        NoPublishers.Visibility = publishers.Count == 0 && activity.Count == 0 && OptionsPanel.Visibility != Visibility.Visible
-            ? Visibility.Visible : Visibility.Collapsed;
-        RoutePane.Visibility = publishers.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        JournalPane.Visibility = activity.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
-
     private void UpdateAuthorization()
     {
         var next = authorization.FirstOrDefault();
         AuthorizationBanner.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+        if (next is not null)
+            Dispatcher.InvokeAsync(() => AuthorizationBanner.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
         ReviewTrustButton.Visibility = next is TrustRequest ? Visibility.Visible : Visibility.Collapsed;
         OpenDeviceButton.Visibility = next is OAuthRequest ? Visibility.Visible : Visibility.Collapsed;
         CopyCodeButton.Visibility = next is OAuthRequest { Code: not null } ? Visibility.Visible : Visibility.Collapsed;
@@ -361,31 +361,38 @@ public partial class MainWindow
         text = text[..Math.Min(text.Length, 24000)];
         activity.Enqueue(new(job.Key, text));
         JournalPane.Visibility = Visibility.Visible;
-        NoPublishers.Visibility = Visibility.Collapsed;
+        if (activity.Count == 1) ArrangeStage();
         activitySize += text.Length + 2;
         while (activitySize > 64000)
             activitySize -= activity.Dequeue().Text.Length + 2;
         if (inspectedJob is null || inspectedJob == job.Key)
+        {
+            Latest.Text = text;
             AppendBounded(Activity, text, 24000);
+        }
     }
 
     private void InspectPublisher(object sender, SelectionChangedEventArgs e)
     {
         var route = PublisherGrid.SelectedItem as PublisherRoute;
-        StopRoute.IsEnabled = route is not null;
+        DisplayMoment();
         inspectedJob = route?.Job.Key;
         ReloadActivity();
     }
 
-    private void ShowAllLogs(object sender, RoutedEventArgs e) => PublisherGrid.UnselectAll();
+    private void ShowAllLogs(object sender, RoutedEventArgs e) => PublisherGrid.SelectedIndex = -1;
 
     private void ReloadActivity()
     {
-        ActivityTitle.Text = PublisherGrid.SelectedItem is PublisherRoute route ? $"进程日志 · {route.Job.Label}" : "活动日志";
+        ActivityTitle.Text = inspectedJob is null ? "日志" : "进程日志";
         AllLogs.Visibility = inspectedJob is null ? Visibility.Collapsed : Visibility.Visible;
         Activity.Clear();
+        Latest.Text = "";
         foreach (var line in activity.Where(line => inspectedJob is null || line.Job == inspectedJob))
+        {
+            Latest.Text = line.Text;
             AppendBounded(Activity, line.Text, 24000);
+        }
     }
 
     private void ClearActivity(object sender, RoutedEventArgs e)
@@ -401,6 +408,7 @@ public partial class MainWindow
         }
         activitySize = activity.Sum(line => line.Text.Length + 2);
         Activity.Clear();
+        Latest.Text = "";
         UpdatePublishers();
     }
 
@@ -552,7 +560,6 @@ internal sealed class PublisherRoute(PublisherJob job, string label, string? tar
     public PublisherJob Job { get; } = job;
     public string Label { get; private set; } = label;
     public string? Target { get; private set; } = target;
-    public string ProcessLabel => Job.Identity is null ? $"后台进程 {Job.Pid}" : $"PID {Job.Pid}";
     public string ChangedAt { get; private set; } = DateTime.Now.ToString("HH:mm:ss");
     public RouteState State
     {
@@ -570,6 +577,19 @@ internal sealed class PublisherRoute(PublisherJob job, string label, string? tar
     }
 
     public string Status => RouteHistory.Describe(State);
+
+    private long? probe;
+    public RouteState? DisplayState => probe is long at ? History.At(at) : State;
+    public string DisplayStatus => DisplayState is RouteState recorded ? RouteHistory.Describe(recorded) : "尚无记录";
+    public string DisplayTime => probe is null ? ChangedAt : "";
+
+    public void Preview(long? moment)
+    {
+        probe = moment;
+        PropertyChanged?.Invoke(this, new(nameof(DisplayState)));
+        PropertyChanged?.Invoke(this, new(nameof(DisplayStatus)));
+        PropertyChanged?.Invoke(this, new(nameof(DisplayTime)));
+    }
 
     public void AssignTarget(string value, bool keepAlias)
     {

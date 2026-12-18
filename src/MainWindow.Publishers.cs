@@ -181,6 +181,7 @@ public partial class MainWindow
             {
                 loginJob = job;
                 LoginButton.Visibility = Visibility.Collapsed;
+                RelayLoginButton.IsEnabled = false;
                 CancelLoginButton.Visibility = Visibility.Visible;
                 ConnectNav.IsChecked = true;
                 ShowPage("Connect");
@@ -217,6 +218,7 @@ public partial class MainWindow
                 loginJob = null;
                 CancelLoginButton.Visibility = Visibility.Collapsed;
                 LoginButton.Visibility = Visibility.Visible;
+                RelayLoginButton.IsEnabled = true;
             }
             publishers.Remove(job);
             foreach (var route in routes.Where(route => route.Job == job).ToArray())

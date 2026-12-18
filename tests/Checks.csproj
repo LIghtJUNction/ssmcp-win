@@ -7,6 +7,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../src/LoginAuthorization.cs" Link="LoginAuthorization.cs"/>
+    <Compile Include="../src/Cli.cs" Link="Cli.cs"/>
     <Compile Include="../src/LaunchConfig.cs" Link="LaunchConfig.cs"/>
     <Compile Include="../src/RouteHistory.cs" Link="RouteHistory.cs"/>
   </ItemGroup>

@@ -68,3 +68,47 @@ live.Record(RouteState.Retrying, 66_000);
 Check(live.At(1_000) is null && replay.At(1_000) == RouteState.Connecting, "Pruning changed a frozen replay");
 Check(replay.Segments(60_000).Count() == 2 && live.At(66_000) == RouteState.Retrying, "Live events must continue during replay");
 Console.WriteLine("Timeline and replay checks passed.");
+
+
+var mode = LoginAuthorization.Mode(1);
+Check(mode == LoginModeChoice.DeviceCode, "Device code choice lost");
+Check(LoginAuthorization.Login("demo@relay.example", mode).SequenceEqual(["login", "demo@relay.example", "--device-code"]),
+    "Stand-alone login must use the bundled CLI device-code mode");
+Check(LoginAuthorization.Publish(["--set", "publisher_name=test"], "demo@relay.example", mode)
+    .SequenceEqual(["--set", "publisher_name=test", "demo@relay.example", "--device-code"]),
+    "Publishing must preserve configuration arguments and use device-code mode");
+Check(LoginAuthorization.Login("demo", LoginAuthorization.Mode(0)).SequenceEqual(["login", "demo"]),
+    "Keep automatic login on old relays");
+Check(LoginAuthorization.Login("demo", LoginAuthorization.Mode(2)).SequenceEqual(["login", "demo", "--browser"]),
+    "Keep browser login available");
+
+var now = new DateTimeOffset(2026, 12, 18, 0, 0, 0, TimeSpan.Zero);
+const string eventPrefix = "ssmcp-event-v1 ";
+const string device = """{"type":"device_code","relay":"https://relay.example","code":"TEST-42","url":"https://relay.example/device?user_code=TEST-42","expires_in":120}""";
+const string browser = """{"type":"browser_authorization","url":"https://relay.example/authorize?state=test","expires_in":300}""";
+using (var reader = new StreamReader(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(
+    $"connecting\n{eventPrefix}{device}\n{eventPrefix}{browser}\n"))))
+{
+    var prompts = new List<LoginPrompt?>();
+    string output = await Cli.ReadLinesAsync(reader, null, item => prompts.Add(LoginPrompt.FromEvent(item, now)), 4096, true);
+    Check(output.Trim() == "connecting" && prompts.Count == 2, "Read structured challenges from the bundled CLI stderr");
+    Check(prompts[0] is { Code: "TEST-42" } p && p.Url.Query == "?user_code=TEST-42"
+        && !p.IsExpired(now.AddSeconds(119)) && p.IsExpired(now.AddSeconds(120)),
+        "Device-code link, code and exact expiry");
+    Check(prompts[1] is { Code: null } b && b.ExpiresAt == now.AddMinutes(5), "Browser QR/link semantics unchanged");
+}
+
+foreach (string invalid in new[] {
+    device.Replace("https://relay.example/device", "http://relay.example/device"),
+    device.Replace("https://relay.example/device", "https://other.example/device"),
+    device.Replace("https://relay.example/device", "https://relay.example:8443/device"),
+    device.Replace("https://relay.example/device", "https://user@relay.example/device"),
+    device.Replace("\"TEST-42\"", "null"),
+    device.Replace(":120", ":0"),
+    device.Replace(":120", ":\"120\""),
+})
+{
+    using var parsed = System.Text.Json.JsonDocument.Parse(invalid);
+    Check(LoginPrompt.FromEvent(parsed.RootElement, now) is null, "Reject malformed or unsafe authorization event");
+}
+Console.WriteLine("Device-code login/publish arguments and stderr authorization prompt checks passed.");

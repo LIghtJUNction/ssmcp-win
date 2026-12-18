@@ -8,7 +8,7 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 ## 下载与安装
 
-在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 下载 `ssmcp-win-v0.2.1-x64.zip`，解压整个目录并运行 `SSMCP.exe`。适用于 Windows x64，无需额外安装 .NET 运行时。不要仅复制 EXE；随附的 DLL 与 `cli/ssmcp.exe` 都是运行所需的文件。 此版本内置 SSMCP CLI v0.28.1。
+在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 下载 `ssmcp-win-v0.2.2-x64.zip`，解压整个目录并运行 `SSMCP.exe`。适用于 Windows x64，无需额外安装 .NET 运行时。不要仅复制 EXE；随附的 DLL 与 `cli/ssmcp.exe` 都是运行所需的文件。 此版本内置 SSMCP CLI v0.28.1。
 
 目前未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
 
@@ -17,6 +17,12 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 输入 `user@host` 或选择已有别名，按 Enter 或点击右侧箭头发布。首次连接时请核对服务器公钥指纹。发布后，点「添加目标」或按 Ctrl+N 可以继续添加线路。
 
 点输入框里的调节图标展开发布选项。授权方式默认为自动，也可以选择设备码或浏览器。要启动配置里的多个目标，选择「后台发布」。
+
+### 设备码登录
+
+点窗口顶部的「登录」，选择目标和「设备码」。等页面显示设备码后，可直接打开授权页面，也可复制授权链接到手机或另一台电脑。请在浏览器核对设备码后确认；窗口显示已保存授权即完成登录，此时还未启动发布。
+
+若要一边登录一边发布，先在发布选项选择「设备码」，再启动单目标发布。设备码需服务器支持；不支持时请改选浏览器授权，或请服务器管理员更新 Meter。
 
 每个目标右侧的横线记录最近 60 秒。实线表示已连接，橙色虚线表示等待重连，记录开始前留空。最右端的圆点表示当前状态。鼠标移到线上或用 Tab 聚焦时会显示时间刻度。沿横线拖动，可以同时回看各个目标在同一时刻的状态。松开鼠标回到现在。也可以用 Tab 聚焦时间轴，用方向键回看，按 End 或 Esc 返回。
 

@@ -98,7 +98,7 @@ internal sealed class Cli
         }
     }
 
-    private static async Task<string> ReadLinesAsync(StreamReader reader, Action<string>? log,
+    internal static async Task<string> ReadLinesAsync(StreamReader reader, Action<string>? log,
         Action<JsonElement>? onEvent, int limit, bool events = false)
     {
         var capture = new StringBuilder();

@@ -97,10 +97,10 @@ public partial class MainWindow
         {
             var target = RequireTarget(Target.Text);
             var launch = CurrentLaunch();
-            string[] mode = LoginMode.SelectedIndex switch { 1 => ["--device-code"], 2 => ["--browser"], _ => [] };
+            var mode = LoginAuthorization.Mode(LoginMode.SelectedIndex);
             var identity = launch.Input is null
                 ? hosts.FirstOrDefault(host => host.Preferred == target)?.Target ?? target : target;
-            StartJob(new(target, [.. launch.Flags, target, .. mode], launch.File, false, identity, launch.Input));
+            StartJob(new(target, LoginAuthorization.Publish(launch.Flags, target, mode), launch.File, false, identity, launch.Input));
         }
         catch (Exception error) { Notify(error.Message, true); }
     }
@@ -130,15 +130,16 @@ public partial class MainWindow
             Notify("已有登录正在进行，请在发布页完成或取消。");
             return;
         }
-        var dialog = new FormDialog(this, "保存授权", "授权完成后可以用此前保存的身份发布资源。", "登录");
+        var dialog = new FormDialog(this, "登录并保存授权", "设备码可在手机或其他电脑上完成授权。登录不会启动发布。", "登录");
         var target = dialog.TextField("目标（别名或 user@host）", Target.Text);
         var mode = dialog.Choices("授权方式", new[] { "自动", "设备码", "本机浏览器" });
+        mode.SelectedIndex = (int)LoginAuthorization.Mode(LoginMode.SelectedIndex);
         if (dialog.ShowDialog() != true) return;
         try
         {
             var selected = RequireTarget(target.Text);
-            string[] flags = mode.SelectedIndex switch { 1 => ["--device-code"], 2 => ["--browser"], _ => [] };
-            StartJob(new(selected, ["login", selected, .. flags], SelectedFile, true, selected));
+            StartJob(new(selected, LoginAuthorization.Login(selected, LoginAuthorization.Mode(mode.SelectedIndex)),
+                SelectedFile, true, selected));
         }
         catch (Exception error) { Notify(error.Message, true); }
     }
@@ -179,8 +180,10 @@ public partial class MainWindow
             Log(job, job.Login ? "授权中" : "正在连接");
             var result = await cli.ReadAsync(process, job.Input, line => Log(job, line),
                 message => HandleEvent(job, message), captureOutput: false);
-            if (!job.Cancelled && result.ExitCode != 0 && !authorization.Any(request => request.Job == job))
-                Notify($"{job.Label} 已退出（{result.ExitCode}）。请查看活动日志。", true);
+            if (!job.Cancelled && result.ExitCode != 0 && !authorization.OfType<TrustRequest>().Any(request => request.Job == job))
+                Notify(result.Errors.Contains("this server does not support device-code login yet", StringComparison.Ordinal)
+                    ? $"{job.Label} 不支持设备码登录。请选择浏览器授权，或请服务器管理员更新 Meter。"
+                    : $"{job.Label} 已退出（{result.ExitCode}）。请查看活动日志。", true);
             else if (!job.Cancelled && job.Login && result.ExitCode == 0)
                 Notify($"{job.Label} 已保存授权。");
             Log(job, job.Cancelled ? "已停止" : $"进程已退出（{result.ExitCode}）");
@@ -238,13 +241,9 @@ public partial class MainWindow
                 UpdateAuthorization();
                 break;
             case "device_code" or "browser_authorization"
-                when Uri.TryCreate(message.Text("url"), UriKind.Absolute, out var url)
-                && url.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(url.UserInfo):
-                var expires = message.TryGetProperty("expires_in", out var seconds) && seconds.TryGetInt32(out var duration)
-                    ? DateTime.Now.AddSeconds(Math.Clamp(duration, 0, 600)) : DateTime.Now;
-                var code = message.Text("code");
+                when LoginPrompt.FromEvent(message, DateTimeOffset.UtcNow) is { } prompt:
                 authorization.RemoveAll(request => request is OAuthRequest && request.Job == job);
-                authorization.Add(new OAuthRequest(job, url, expires, code));
+                authorization.Add(new OAuthRequest(job, prompt));
                 UpdateAuthorization();
                 break;
         }
@@ -277,7 +276,8 @@ public partial class MainWindow
             Dispatcher.InvokeAsync(() => AuthorizationBanner.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
         ReviewTrustButton.Visibility = next is TrustRequest ? Visibility.Visible : Visibility.Collapsed;
         OpenDeviceButton.Visibility = next is OAuthRequest ? Visibility.Visible : Visibility.Collapsed;
-        CopyCodeButton.Visibility = next is OAuthRequest { Code: not null } ? Visibility.Visible : Visibility.Collapsed;
+        CopyCodeButton.Visibility = next is OAuthRequest { Prompt.Code: not null } ? Visibility.Visible : Visibility.Collapsed;
+        CopyLinkButton.Visibility = CopyCodeButton.Visibility;
         switch (next)
         {
             case TrustRequest trust:
@@ -285,8 +285,10 @@ public partial class MainWindow
                 AuthorizationDetail.Text = $"{trust.Authority}  ·  {trust.Fingerprint}";
                 break;
             case OAuthRequest oauth:
-                AuthorizationTitle.Text = oauth.Code is null ? "等待浏览器授权" : $"设备码  {oauth.Code}";
-                AuthorizationDetail.Text = $"{oauth.Url.GetLeftPart(UriPartial.Path)}\n{oauth.Job.Label} · {oauth.ExpiresAt:t} 到期";
+                var prompt = oauth.Prompt;
+                AuthorizationTitle.Text = prompt.Code is null ? "等待浏览器授权" : $"设备码  {prompt.Code}";
+                string instruction = prompt.Code is null ? "" : "\n可在手机或其他电脑打开授权页面，并核对设备码。";
+                AuthorizationDetail.Text = $"{prompt.Url.GetLeftPart(UriPartial.Path)}\n{oauth.Job.Label} · {prompt.ExpiresAt.LocalDateTime:t} 到期{instruction}";
                 break;
         }
     }
@@ -323,16 +325,33 @@ public partial class MainWindow
 
     private void CopyCode(object sender, RoutedEventArgs e)
     {
-        if (authorization.FirstOrDefault() is not OAuthRequest { Code: { } code }) return;
+        if (ActiveLoginPrompt() is not { Code: { } code }) return;
         try { Clipboard.SetText(code); }
+        catch (Exception error) { Notify(error.Message, true); }
+    }
+
+    private void CopyLink(object sender, RoutedEventArgs e)
+    {
+        if (ActiveLoginPrompt() is not { Code: not null } prompt) return;
+        try { Clipboard.SetText(prompt.Url.AbsoluteUri); }
         catch (Exception error) { Notify(error.Message, true); }
     }
 
     private void OpenDevice(object sender, RoutedEventArgs e)
     {
-        if (authorization.FirstOrDefault() is not OAuthRequest oauth) return;
-        try { Open(oauth.Url.AbsoluteUri); }
+        if (ActiveLoginPrompt() is not { } prompt) return;
+        try { Open(prompt.Url.AbsoluteUri); }
         catch (Exception error) { Notify(error.Message, true); }
+    }
+
+    private LoginPrompt? ActiveLoginPrompt()
+    {
+        if (authorization.FirstOrDefault() is not OAuthRequest request) return null;
+        if (!request.Prompt.IsExpired(DateTimeOffset.UtcNow)) return request.Prompt;
+        authorization.Remove(request);
+        UpdateAuthorization();
+        Notify("授权链接已过期，请重新登录。", true);
+        return null;
     }
 
     private void StopPublisher(object sender, RoutedEventArgs e)
@@ -615,4 +634,4 @@ internal sealed record ActivityLine(Guid Job, string Text);
 
 internal abstract record AuthorizationRequest(PublisherJob Job);
 internal sealed record TrustRequest(PublisherJob Job, string Authority, string Fingerprint) : AuthorizationRequest(Job);
-internal sealed record OAuthRequest(PublisherJob Job, Uri Url, DateTime ExpiresAt, string? Code) : AuthorizationRequest(Job);
+internal sealed record OAuthRequest(PublisherJob Job, LoginPrompt Prompt) : AuthorizationRequest(Job);

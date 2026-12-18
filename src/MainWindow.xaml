@@ -32,7 +32,7 @@
                 <RadioButton x:Name="ConsoleNav" Tag="Console" Content="命令行" GroupName="Navigation" Style="{StaticResource Nav}" Click="Navigate"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="LoginButton" Content="登录" Style="{StaticResource Quiet}" Click="AuthorizeCurrent" ToolTip="使用磁盘配置保存授权"/>
+                <Button x:Name="LoginButton" Content="登录" Style="{StaticResource Quiet}" Click="AuthorizeCurrent" ToolTip="用设备码或浏览器登录，保存授权但不发布"/>
                 <Button x:Name="CancelLoginButton" Content="取消登录" Style="{StaticResource Quiet}" Visibility="Collapsed" Click="CancelLogin"/>
                 <Button Visibility="{Binding Visibility, ElementName=Navigation}" Click="Refresh" ToolTip="刷新配置和账号" Style="{StaticResource Quiet}" AutomationProperties.Name="刷新">
                     <Path Style="{StaticResource Glyph}" Margin="0" Data="M16 8 A6.5 6.5 0 1 0 16 12 M12 8 H16 V4"/>
@@ -57,6 +57,7 @@
                             <WrapPanel>
                                 <Button x:Name="ReviewTrustButton" Content="核对 TLS 指纹…" Style="{StaticResource Primary}" Click="ReviewTrust"/>
                                 <Button x:Name="CopyCodeButton" Content="复制设备码" Style="{StaticResource Action}" Click="CopyCode"/>
+                                <Button x:Name="CopyLinkButton" Content="复制授权链接" Style="{StaticResource Action}" Click="CopyLink"/>
                                 <Button x:Name="OpenDeviceButton" Content="打开授权页面" Style="{StaticResource Action}" Click="OpenDevice"/>
                                 <Button Content="取消当前授权" Style="{StaticResource Action}" Click="CancelAuthorization"/>
                             </WrapPanel>

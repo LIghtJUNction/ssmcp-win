@@ -2,7 +2,8 @@ param (
     [Parameter(Mandatory=$true)] [string] $Msi,
     [Parameter(Mandatory=$true)] [string] $PreviousMsi,
     [Parameter(Mandatory=$true)] [string] $Payload,
-    [Parameter(Mandatory=$true)] [string] $Version
+    [Parameter(Mandatory=$true)] [guid] $ProductCode,
+    [Parameter(Mandatory=$true)] [guid] $PreviousProductCode
 )
 $ErrorActionPreference = 'Stop'
 $Msi = (Resolve-Path $Msi).Path
@@ -26,11 +27,36 @@ function Invoke-Installer([string] $Action, [string] $Path, [string] $Stage, [in
     Write-Host "$Stage passed ($($proc.ExitCode))"
 }
 
-function Assert-Registration([string] $ExpectedVersion) {
-    $apps = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-        Where-Object DisplayName -eq 'SSMCP for Windows')
-    if ($apps.Count -ne 1 -or $apps[0].DisplayVersion -ne $ExpectedVersion) {
-        throw "Expected exactly one current-user registration for version $ExpectedVersion"
+# Windows Installer records managed and unmanaged per-user products in
+# different registry locations; query the supported product APIs instead.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class SsmcpMsi
+{
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiGetProductInfoExW(string product, string sid,
+        uint context, string property, StringBuilder value, ref uint length);
+
+    public static string State(Guid product, uint context)
+    {
+        uint length = 32;
+        StringBuilder value = new StringBuilder((int)length);
+        uint result = MsiGetProductInfoExW(product.ToString("B").ToUpperInvariant(),
+            null, context, "State", value, ref length);
+        if (result == 1605) return null;  // ERROR_UNKNOWN_PRODUCT
+        if (result != 0) throw new InvalidOperationException("MsiGetProductInfoEx: " + result);
+        return value.ToString();
+    }
+}
+'@
+
+function Assert-Registration([guid] $Expected, [guid] $Absent) {
+    $current = [SsmcpMsi]::State($Expected, 2) # MSIINSTALLCONTEXT_USERUNMANAGED
+    if ($current -ne '5' -or [SsmcpMsi]::State($Expected, 4) -eq '5' -or [SsmcpMsi]::State($Absent, 2) -eq '5') {
+        throw "Expected only $Expected installed in the current user's non-machine context (state=$current)"
     }
 }
 
@@ -42,10 +68,10 @@ Set-Content -LiteralPath $stateSentinel -Value 'retained-state'
 Set-Content -LiteralPath $configSentinel -Value 'retained-config'
 try {
     Invoke-Installer '/i' $PreviousMsi 'install-old'
-    Assert-Registration '0.2.2'
+    Assert-Registration $PreviousProductCode $ProductCode
     if (!(Test-Path (Join-Path $install 'upgrade-fixture.txt'))) { throw 'Missing previous-version fixture file' }
     Invoke-Installer '/i' $Msi 'upgrade'
-    Assert-Registration $Version
+    Assert-Registration $ProductCode $PreviousProductCode
     if (Test-Path (Join-Path $install 'upgrade-fixture.txt')) { throw 'Upgrade left an obsolete installed file' }
     foreach ($file in Get-ChildItem -LiteralPath $Payload -File -Recurse) {
         $relative = [IO.Path]::GetRelativePath($Payload, $file.FullName)
@@ -63,9 +89,10 @@ try {
         throw 'Start menu shortcut missing or targeting the wrong file'
     }
     Invoke-Installer '/i' $PreviousMsi 'reject-downgrade' @(1603,1638)
-    Assert-Registration $Version
+    Assert-Registration $ProductCode $PreviousProductCode
     Invoke-Installer '/x' $Msi 'uninstall'
     if ((Test-Path $install) -or (Test-Path $shortcutPath) -or
+        [SsmcpMsi]::State($ProductCode, 2) -eq '5' -or
         (Get-Content -LiteralPath $stateSentinel) -ne 'retained-state' -or
         (Get-Content -LiteralPath $configSentinel) -ne 'retained-config') {
         throw 'Uninstall did not remove application files/shortcut or did not preserve config and credentials'

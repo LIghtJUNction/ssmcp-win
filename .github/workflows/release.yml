@@ -83,7 +83,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./.wix/wix.exe build -arch x64 -o older-fixture.msi old-installer.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/test-msi.ps1 -Msi "dist/$msi" -PreviousMsi older-fixture.msi -Payload artifacts/win-x64 -Version $version
+          $productCode = ([xml](Get-Content installer.wxs -Raw)).Wix.Package.ProductCode
+          $previousCode = ([xml](Get-Content old-installer.wxs -Raw)).Wix.Package.ProductCode
+          ./scripts/test-msi.ps1 -Msi "dist/$msi" -PreviousMsi older-fixture.msi -Payload artifacts/win-x64 -ProductCode $productCode -PreviousProductCode $previousCode
           @($msi, $name) | ForEach-Object {
             $hash = (Get-FileHash "dist/$_" -Algorithm SHA256).Hash.ToLower()
             "$hash  $_"

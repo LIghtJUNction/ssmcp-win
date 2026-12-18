@@ -32,7 +32,7 @@
                 <RadioButton x:Name="ConsoleNav" Tag="Console" Content="命令行" GroupName="Navigation" Style="{StaticResource Nav}" Click="Navigate"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="LoginButton" Content="登录" Style="{StaticResource Quiet}" Click="AuthorizeCurrent" ToolTip="用设备码或浏览器登录，保存授权但不发布"/>
+                <Button x:Name="LoginButton" Content="发布授权" Style="{StaticResource Quiet}" Click="AuthorizeCurrent" ToolTip="用设备码或浏览器登录，保存授权但不发布"/>
                 <Button x:Name="CancelLoginButton" Content="取消登录" Style="{StaticResource Quiet}" Visibility="Collapsed" Click="CancelLogin"/>
                 <Button Visibility="{Binding Visibility, ElementName=Navigation}" Click="Refresh" ToolTip="刷新配置和账号" Style="{StaticResource Quiet}" AutomationProperties.Name="刷新">
                     <Path Style="{StaticResource Glyph}" Margin="0" Data="M16 8 A6.5 6.5 0 1 0 16 12 M12 8 H16 V4"/>
@@ -112,6 +112,29 @@
                                     </Button>
                                 </Grid>
                             </Border>
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource Panel}" Padding="12">
+                                    <StackPanel>
+                                        <Button Content="仅作为被控" Style="{StaticResource Primary}" Click="PublishOnly"
+                                                HorizontalAlignment="Left" AutomationProperties.HelpText="发布本机已配置的资源"/>
+                                        <TextBlock Text="只发布已配置挂载，不登录中继访问其他设备。" Margin="0,6,0,0"
+                                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="12">
+                                    <StackPanel>
+                                        <Button Content="登录中继" Style="{StaticResource Action}" Click="AuthorizeRelay"
+                                                HorizontalAlignment="Left" AutomationProperties.HelpText="授权访问中继上已允许的资源"/>
+                                        <TextBlock Text="访问中继上已授权的资源，不自动发布本机。" Margin="0,6,0,0"
+                                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
                             <StackPanel x:Name="LaunchActions" Visibility="Collapsed" Orientation="Horizontal"
                                         Margin="0,10,0,0" HorizontalAlignment="Center">
                                     <ComboBox x:Name="LoginMode" SelectionChanged="OptionsChanged" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="Transparent" Margin="0,0,4,0" FontSize="13"

@@ -27,6 +27,8 @@ internal static class LoginAuthorization
 
     public static string[] Login(string target, LoginModeChoice mode) => ["login", target, .. Flags(mode)];
 
+    public static string[] RelayLogin(string target, LoginModeChoice mode) => ["route", "login", target, .. Flags(mode)];
+
     public static string[] Publish(string[] options, string target, LoginModeChoice mode)
         => [.. options, target, .. Flags(mode)];
 }

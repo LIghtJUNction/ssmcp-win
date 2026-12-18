@@ -74,6 +74,10 @@ var mode = LoginAuthorization.Mode(1);
 Check(mode == LoginModeChoice.DeviceCode, "Device code choice lost");
 Check(LoginAuthorization.Login("demo@relay.example", mode).SequenceEqual(["login", "demo@relay.example", "--device-code"]),
     "Stand-alone login must use the bundled CLI device-code mode");
+Check(LoginAuthorization.RelayLogin("demo@relay.example", mode).SequenceEqual(["route", "login", "demo@relay.example", "--device-code"]),
+    "Relay access must use separate MCP route authorization with device-code mode");
+Check(LoginAuthorization.RelayLogin("demo", LoginAuthorization.Mode(2)).SequenceEqual(["route", "login", "demo", "--browser"]),
+    "Relay browser login must use the same explicit route");
 Check(LoginAuthorization.Publish(["--set", "publisher_name=test"], "demo@relay.example", mode)
     .SequenceEqual(["--set", "publisher_name=test", "demo@relay.example", "--device-code"]),
     "Publishing must preserve configuration arguments and use device-code mode");

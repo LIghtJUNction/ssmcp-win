@@ -56,6 +56,8 @@ jobs:
           if ((Get-FileHash artifacts/win-x64/cli/ssmcp.exe).Hash.ToLower() -ne $metadata.sha256) { throw 'CLI checksum mismatch' }
           $cliVersion = & ./artifacts/win-x64/cli/ssmcp.exe --version
           if ($LASTEXITCODE -ne 0 -or ($cliVersion | Out-String).Trim() -ne 'ssmcp 0.28.1') { throw 'Bundled Windows CLI version smoke test failed' }
+          $routeUsage = & ./artifacts/win-x64/cli/ssmcp.exe route --help
+          if ($LASTEXITCODE -ne 0 -or ($routeUsage | Out-String) -notmatch 'route login USER@RELAY .*--device-code') { throw 'Bundled CLI does not advertise route device-code login' }
           if (!(Test-Path artifacts/win-x64/SSMCP.exe)) { throw 'Missing application' }
           python -m zipfile -c "dist/$name" artifacts/win-x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

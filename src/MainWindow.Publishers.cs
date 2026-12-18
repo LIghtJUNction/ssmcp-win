@@ -123,14 +123,33 @@ public partial class MainWindow
         return trimmed;
     }
 
-    private void AuthorizeCurrent(object sender, RoutedEventArgs e)
+    private void AuthorizeCurrent(object sender, RoutedEventArgs e) => Authorize(relay: false);
+
+    private void AuthorizeRelay(object sender, RoutedEventArgs e) => Authorize(relay: true);
+
+    private void PublishOnly(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(Target.Text))
+        {
+            FocusTarget();
+            Notify("请输入发布目标，只挂载你准备共享的资源。");
+            return;
+        }
+        StartPublisher(sender, e);
+    }
+
+    private void Authorize(bool relay)
     {
         if (loginJob is not null)
         {
             Notify("已有登录正在进行，请在发布页完成或取消。");
             return;
         }
-        var dialog = new FormDialog(this, "登录并保存授权", "设备码可在手机或其他电脑上完成授权。登录不会启动发布。", "登录");
+        string title = relay ? "登录中继" : "保存发布授权";
+        string detail = relay
+            ? "授权此客户端访问中继上获准的资源。不会启动本机发布，也不授予管理权限。"
+            : "只保存本机发布所用的授权。可在另一台设备完成设备码确认，登录不会启动发布。";
+        var dialog = new FormDialog(this, title, detail, "登录");
         var target = dialog.TextField("目标（别名或 user@host）", Target.Text);
         var mode = dialog.Choices("授权方式", new[] { "自动", "设备码", "本机浏览器" });
         mode.SelectedIndex = (int)LoginAuthorization.Mode(LoginMode.SelectedIndex);
@@ -138,8 +157,9 @@ public partial class MainWindow
         try
         {
             var selected = RequireTarget(target.Text);
-            StartJob(new(selected, LoginAuthorization.Login(selected, LoginAuthorization.Mode(mode.SelectedIndex)),
-                SelectedFile, true, selected));
+            var choice = LoginAuthorization.Mode(mode.SelectedIndex);
+            var args = relay ? LoginAuthorization.RelayLogin(selected, choice) : LoginAuthorization.Login(selected, choice);
+            StartJob(new(selected, args, SelectedFile, true, selected, relayLogin: relay));
         }
         catch (Exception error) { Notify(error.Message, true); }
     }
@@ -185,7 +205,7 @@ public partial class MainWindow
                     ? $"{job.Label} 不支持设备码登录。请选择浏览器授权，或请服务器管理员更新 Meter。"
                     : $"{job.Label} 已退出（{result.ExitCode}）。请查看活动日志。", true);
             else if (!job.Cancelled && job.Login && result.ExitCode == 0)
-                Notify($"{job.Label} 已保存授权。");
+                Notify(job.RelayLogin ? $"{job.Label} 已保存中继访问授权。" : $"{job.Label} 已保存发布授权。");
             Log(job, job.Cancelled ? "已停止" : $"进程已退出（{result.ExitCode}）");
         }
         catch (Exception error) { Notify(error.Message, true); }
@@ -550,7 +570,7 @@ public partial class MainWindow
     }
 }
 
-internal sealed class PublisherJob(string label, string[] args, string? config, bool login, string? identity, string? input = null)
+internal sealed class PublisherJob(string label, string[] args, string? config, bool login, string? identity, string? input = null, bool relayLogin = false)
 {
     public Guid Key { get; } = Guid.NewGuid();
     public string? Input { get; } = input;
@@ -559,6 +579,7 @@ internal sealed class PublisherJob(string label, string[] args, string? config, 
     public string? Config { get; } = config;
     public string? Identity { get; } = identity;
     public bool Login { get; } = login;
+    public bool RelayLogin { get; } = relayLogin;
     public bool Cancelled { get; set; }
     public Process? Process { get; set; }
     public int Pid { get; set; }
@@ -573,7 +594,7 @@ internal sealed class PublisherJob(string label, string[] args, string? config, 
             yield return arguments[i + 1];
     }
 
-    public PublisherJob Restart() => new(Label, Args, Config, Login, Identity, Input);
+    public PublisherJob Restart() => new(Label, Args, Config, Login, Identity, Input, RelayLogin);
 }
 
 internal sealed class PublisherRoute(PublisherJob job, string label, string? target) : INotifyPropertyChanged

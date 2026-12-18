@@ -33,7 +33,7 @@ internal static class LoginAuthorization
         => [.. options, target, .. Flags(mode)];
 }
 
-internal sealed record LoginPrompt(Uri Url, DateTimeOffset ExpiresAt, string? Code)
+internal sealed record LoginPrompt(Uri Url, DateTimeOffset ExpiresAt, string? Code, Uri? Relay)
 {
     public bool IsExpired(DateTimeOffset now) => now >= ExpiresAt;
 
@@ -51,19 +51,20 @@ internal sealed record LoginPrompt(Uri Url, DateTimeOffset ExpiresAt, string? Co
             || duration is < 1 or > 600)
             return null;
         string? code = null;
+        Uri? relay = null;
         if (kind == "device_code")
         {
             code = message.Text("code");
-            // Match the bundled CLI's device user-code and same-origin relay contract.
+            // The CLI validates the verification URL against the authorized issuer.
+            // The event's relay is the original request origin, not necessarily that issuer.
             if (code is null || code.Length is < 1 or > 64
                 || !code.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-')
-                || !Uri.TryCreate(message.Text("relay"), UriKind.Absolute, out var relay)
+                || !Uri.TryCreate(message.Text("relay"), UriKind.Absolute, out relay)
                 || relay.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(relay.UserInfo)
-                || !string.Equals(url.IdnHost, relay.IdnHost, StringComparison.OrdinalIgnoreCase)
-                || url.Port != relay.Port)
+                || relay.AbsolutePath != "/" || !string.IsNullOrEmpty(relay.Query) || !string.IsNullOrEmpty(relay.Fragment))
                 return null;
         }
 
-        return new(url, now.AddSeconds(duration), code);
+        return new(url, now.AddSeconds(duration), code, relay);
     }
 }

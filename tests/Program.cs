@@ -102,10 +102,17 @@ using (var reader = new StreamReader(new MemoryStream(System.Text.Encoding.UTF8.
     Check(prompts[1] is { Code: null } b && b.ExpiresAt == now.AddMinutes(5), "Browser QR/link semantics unchanged");
 }
 
+using (var parsed = System.Text.Json.JsonDocument.Parse(
+    device.Replace("https://relay.example/device", "https://issuer.example:8443/device")))
+{
+    Check(LoginPrompt.FromEvent(parsed.RootElement, now) is { Relay.Host: "relay.example", Url.Host: "issuer.example", Url.Port: 8443 },
+        "Keep the CLI's verified authorization issuer distinct from the original relay");
+}
+
 foreach (string invalid in new[] {
     device.Replace("https://relay.example/device", "http://relay.example/device"),
-    device.Replace("https://relay.example/device", "https://other.example/device"),
-    device.Replace("https://relay.example/device", "https://relay.example:8443/device"),
+    device.Replace("https://relay.example/device", "https://relay.example/device#unsafe"),
+    device.Replace("https://relay.example", "https://user@relay.example"),
     device.Replace("https://relay.example/device", "https://user@relay.example/device"),
     device.Replace("\"TEST-42\"", "null"),
     device.Replace(":120", ":0"),

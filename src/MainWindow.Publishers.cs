@@ -310,7 +310,8 @@ public partial class MainWindow
                 var prompt = oauth.Prompt;
                 AuthorizationTitle.Text = prompt.Code is null ? "等待浏览器授权" : $"设备码  {prompt.Code}";
                 string instruction = prompt.Code is null ? "" : "\n可在手机或其他电脑打开授权页面，并核对设备码。";
-                AuthorizationDetail.Text = $"{prompt.Url.GetLeftPart(UriPartial.Path)}\n{oauth.Job.Label} · {prompt.ExpiresAt.LocalDateTime:t} 到期{instruction}";
+                string relay = prompt.Relay is null ? "" : $"中继：{prompt.Relay.GetLeftPart(UriPartial.Authority)}\n";
+                AuthorizationDetail.Text = $"{relay}授权页：{prompt.Url.GetLeftPart(UriPartial.Path)}\n{oauth.Job.Label} · {prompt.ExpiresAt.LocalDateTime:t} 到期{instruction}";
                 break;
         }
     }

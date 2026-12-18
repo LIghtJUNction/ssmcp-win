@@ -1,0 +1,92 @@
+"""Author a per-user MSI from the complete Windows publish output."""
+import argparse
+from pathlib import Path
+import re
+import uuid
+import xml.etree.ElementTree as ET
+
+WIX = "http://wixtoolset.org/schemas/v4/wxs"
+ET.register_namespace("", WIX)
+UPGRADE_CODE = uuid.UUID("39b9320d-c77a-4dc8-a1a1-42a679b902f1")
+KEY = r"Software\LIghtJUNction\SSMCP Desktop\Installer"
+
+
+def node(parent, tag, **attrs):
+    return ET.SubElement(parent, f"{{{WIX}}}{tag}", attrs)
+
+
+def code(kind, relative):
+    return str(uuid.uuid5(UPGRADE_CODE, f"{kind}:{relative.casefold()}"))
+
+
+def ident(kind, relative):
+    return f"{kind}_{code(kind, relative).replace('-', '')}"
+
+
+def make_source(payload, version):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version):
+        raise ValueError("MSI version must be numeric major.minor.build")
+    if any(int(value) > bound for value, bound in zip(version.split("."), (255, 255, 65535))):
+        raise ValueError("MSI version is outside Windows Installer limits")
+    payload = payload.resolve()
+    for required in ("SSMCP.exe", "SSMCP.dll", "cli/ssmcp.exe", "cli-source.json"):
+        if not (payload / required).is_file():
+            raise ValueError(f"Missing publish output: {required}")
+    root = ET.Element(f"{{{WIX}}}Wix")
+    package = node(root, "Package", Name="SSMCP for Windows", Manufacturer="LIghtJUNction",
+                   Version=version, Language="1033", Scope="perUser", InstallerVersion="500",
+                   UpgradeCode=str(UPGRADE_CODE), ProductCode=code("product", version),
+                   Compressed="yes")
+    node(package, "MajorUpgrade", Schedule="afterInstallInitialize",
+         DowngradeErrorMessage="A newer version of SSMCP for Windows is already installed.")
+    node(package, "MediaTemplate", EmbedCab="yes", CompressionLevel="high")
+    local = node(package, "StandardDirectory", Id="LocalAppDataFolder")
+    dirs = {".": node(local, "Directory", Id="INSTALLFOLDER", Name="SSMCP Desktop")}
+    programs = node(package, "StandardDirectory", Id="ProgramMenuFolder")
+    feature = node(package, "Feature", Id="Desktop", Title="SSMCP for Windows", Level="1")
+
+    def component(directory, kind, relative):
+        name = ident(kind, relative)
+        entry = node(directory, "Component", Id=name, Guid=code(kind, relative), Bitness="always64")
+        node(entry, "RegistryValue", Root="HKCU", Key=KEY, Name=name,
+             Type="integer", Value="1", KeyPath="yes")
+        node(feature, "ComponentRef", Id=name)
+        return entry
+
+    def folder(relative):
+        key = relative.as_posix()
+        if key not in dirs:
+            dirs[key] = node(folder(relative.parent), "Directory", Id=ident("dir", key), Name=relative.name)
+        return dirs[key]
+
+    seen = set()
+    for path in sorted(payload.rglob("*"), key=lambda p: (p.as_posix().casefold(), p.as_posix())):
+        if path.is_symlink():
+            raise ValueError(f"Do not package symlinks: {path}")
+        if not path.is_file():
+            continue
+        relative = path.relative_to(payload)
+        key = relative.as_posix()
+        if key.casefold() in seen:
+            raise ValueError(f"Case-insensitive duplicate payload path: {key}")
+        seen.add(key.casefold())
+        entry = component(folder(relative.parent), "file", key)
+        node(entry, "File", Id=ident("payload", key), Source=str(path), Name=path.name)
+
+    for relative, directory in dirs.items():
+        cleanup = component(directory, "folder", relative)
+        node(cleanup, "RemoveFolder", Id=ident("remove", relative), On="uninstall")
+    shortcut = component(programs, "shortcut", "SSMCP")
+    node(shortcut, "Shortcut", Id="StartMenuShortcut", Name="SSMCP",
+         Target=f"[#{ident('payload', 'SSMCP.exe')}]", WorkingDirectory="INSTALLFOLDER")
+    ET.indent(root)
+    return ET.ElementTree(root)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("payload", type=Path)
+    parser.add_argument("version")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    make_source(args.payload, args.version).write(args.output, encoding="utf-8", xml_declaration=True)

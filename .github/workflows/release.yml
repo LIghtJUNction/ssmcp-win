@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
+            6.0.x
             10.0.x
       - name: Check and build
         shell: pwsh
@@ -47,7 +47,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install pinned WiX build tool
         shell: pwsh
-        run: dotnet tool install wix --version 7.0.1 --tool-path .wix
+        run: dotnet tool install wix --version 5.0.2 --tool-path .wix
       - name: Package
         id: package
         shell: pwsh

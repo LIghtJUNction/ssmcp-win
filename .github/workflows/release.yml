@@ -54,6 +54,8 @@ jobs:
           $metadata = Get-Content artifacts/win-x64/cli-source.json -Raw | ConvertFrom-Json
           if ($metadata.dirty -or $metadata.commit -ne '8c63d33b99369578b3f529dd48b5e63cab28a59d') { throw 'Unexpected CLI source' }
           if ((Get-FileHash artifacts/win-x64/cli/ssmcp.exe).Hash.ToLower() -ne $metadata.sha256) { throw 'CLI checksum mismatch' }
+          $cliVersion = & ./artifacts/win-x64/cli/ssmcp.exe --version
+          if ($LASTEXITCODE -ne 0 -or ($cliVersion | Out-String).Trim() -ne 'ssmcp 0.28.1') { throw 'Bundled Windows CLI version smoke test failed' }
           if (!(Test-Path artifacts/win-x64/SSMCP.exe)) { throw 'Missing application' }
           python -m zipfile -c "dist/$name" artifacts/win-x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

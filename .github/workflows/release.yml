@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: LIghtJUNction/ssmcp
-          ref: f9f9db24cf8215621b710473433565b1fe2f4819
+          ref: 8c63d33b99369578b3f529dd48b5e63cab28a59d
           path: .upstream/ssmcp
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
@@ -52,7 +52,7 @@ jobs:
           $name = "ssmcp-win-v$version-x64.zip"
           New-Item -ItemType Directory -Path dist | Out-Null
           $metadata = Get-Content artifacts/win-x64/cli-source.json -Raw | ConvertFrom-Json
-          if ($metadata.dirty -or $metadata.commit -ne 'f9f9db24cf8215621b710473433565b1fe2f4819') { throw 'Unexpected CLI source' }
+          if ($metadata.dirty -or $metadata.commit -ne '8c63d33b99369578b3f529dd48b5e63cab28a59d') { throw 'Unexpected CLI source' }
           if ((Get-FileHash artifacts/win-x64/cli/ssmcp.exe).Hash.ToLower() -ne $metadata.sha256) { throw 'CLI checksum mismatch' }
           if (!(Test-Path artifacts/win-x64/SSMCP.exe)) { throw 'Missing application' }
           python -m zipfile -c "dist/$name" artifacts/win-x64
@@ -93,4 +93,4 @@ jobs:
             echo "Release $tag already exists; leaving it unchanged."
             exit 0
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SSMCP for Windows $tag" --generate-notes --notes "Windows x64 自包含包。解压完整目录并运行 SSMCP.exe；无需安装 .NET。使用 SHA256SUMS.txt 核对下载完整性。内置 CLI 来自固定源码提交 f9f9db24cf8215621b710473433565b1fe2f4819。本版本不提供 Authenticode 签名或 ARM64 包；原生 Windows 实机交互验收尚未完成。" "ssmcp-win-$tag-x64.zip" SHA256SUMS.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SSMCP for Windows $tag" --generate-notes --notes "Windows x64 自包含包。解压完整目录并运行 SSMCP.exe；无需安装 .NET。使用 SHA256SUMS.txt 核对下载完整性。内置 CLI 为 SSMCP v0.28.1，来自固定源码提交 8c63d33b99369578b3f529dd48b5e63cab28a59d。本版本不提供 Authenticode 签名或 ARM64 包；原生 Windows 实机交互验收尚未完成。" "ssmcp-win-$tag-x64.zip" SHA256SUMS.txt

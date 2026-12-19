@@ -85,7 +85,7 @@ internal static class Program
             Expect(fresh, ["--background"]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             Authorize(window, "RelayLoginButton", "登录中继");
-            Expect(fresh, ["route", "login", Target, "--device-code"]);
+            Expect(fresh, ["route", "login", Target, "--browser"]);
             WaitFor(() => Get<Button>(window, "RelayLoginButton").IsEnabled);
             Authorize(window, "LoginButton", "保存发布授权");
             Expect(fresh, ["login", Target, "--device-code"]);
@@ -187,6 +187,8 @@ internal static class Program
             var window = Start(fixture);
             try
             {
+                bool relay = buttonName == "RelayLoginButton";
+                Get<ComboBox>(window, "LoginMode").SelectedIndex = 1;
                 var cancel = Get<Button>(window, "CancelLoginButton");
                 var toggle = Get<Button>(window, "RelayLoginButton");
                 for (int round = 0; round < 2; round++)
@@ -194,7 +196,8 @@ internal static class Program
                     File.Delete(Path.Combine(fixture, "fixture.pid"));
                     Authorize(window, buttonName, title);
                     WaitFor(() => cancel.IsVisible && !toggle.IsEnabled &&
-                        Get<TextBlock>(window, "AuthorizationTitle").Text.Contains("FIXTURE-CODE", StringComparison.Ordinal));
+                        (relay ? Get<TextBlock>(window, "AuthorizationTitle").Text == "等待浏览器授权"
+                            : Get<TextBlock>(window, "AuthorizationTitle").Text.Contains("FIXTURE-CODE", StringComparison.Ordinal)));
                     int pid = ActiveFixturePid(fixture);
                     Check(!Get<TextBox>(window, "Activity").Text.Contains("FIXTURE-CODE", StringComparison.Ordinal),
                         "Device-code events belong in authorization UI, not diagnostic logs");
@@ -212,7 +215,8 @@ internal static class Program
             }
             finally { window.Close(); }
         }
-        Check(oauth.Requests == 4, "Both GUI login entry points must exercise the mock OAuth endpoint");
+        Check(oauth.BrowserRequests == 2 && oauth.DeviceRequests == 2,
+            "Relay uses browser OAuth and publish can independently use a device code");
         Console.WriteLine("Both Windows login entry points reported busy, canceled owned processes, and reported successful exits.");
     }
 
@@ -384,7 +388,11 @@ internal static class Program
         if (login && File.Exists(authFixture))
         {
             using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            var prompt = client.GetStringAsync(File.ReadAllText(authFixture)).GetAwaiter().GetResult();
+            bool relay = args.Take(2).SequenceEqual(["route", "login"]);
+            if (relay ? !args.Contains("--browser") || args.Contains("--device-code") : !args.Contains("--device-code"))
+                return 3;
+            var mode = relay ? "/browser" : "/device";
+            var prompt = client.GetStringAsync(File.ReadAllText(authFixture) + mode).GetAwaiter().GetResult();
             Console.Error.WriteLine("ssmcp-event-v1 " + prompt);
             Console.Error.Flush();
             return WaitForFixtureExit(root);

@@ -154,18 +154,22 @@ public partial class MainWindow
         }
         string title = relay ? "登录中继" : "保存发布授权";
         string detail = relay
-            ? "授权此客户端访问中继上获准的资源。不会启动本机发布，也不授予管理权限。"
+            ? "将在本机浏览器授权此客户端访问中继上获准的资源。不会启动本机发布，也不授予管理权限。"
             : "只保存本机发布所用的授权。可在另一台设备完成设备码确认，登录不会启动发布。";
         var dialog = new FormDialog(this, title, detail, "登录");
         var target = dialog.TextField("目标（别名或 user@host）", Target.Text);
-        var mode = dialog.Choices("授权方式", new[] { "自动", "设备码", "本机浏览器" });
-        mode.SelectedIndex = (int)LoginAuthorization.Mode(LoginMode.SelectedIndex);
+        ComboBox? mode = null;
+        if (!relay)
+        {
+            mode = dialog.Choices("授权方式", new[] { "自动", "设备码", "本机浏览器" });
+            mode.SelectedIndex = (int)LoginAuthorization.Mode(LoginMode.SelectedIndex);
+        }
         if (dialog.ShowDialog() != true) return;
         try
         {
             var selected = RequireTarget(target.Text);
-            var choice = LoginAuthorization.Mode(mode.SelectedIndex);
-            var args = relay ? LoginAuthorization.RelayLogin(selected, choice) : LoginAuthorization.Login(selected, choice);
+            var args = relay ? LoginAuthorization.RelayLogin(selected)
+                : LoginAuthorization.Login(selected, LoginAuthorization.Mode(mode?.SelectedIndex ?? 0));
             StartJob(new(selected, args, SelectedFile, true, selected, relayLogin: relay));
         }
         catch (Exception error) { Notify(error.Message, true); }

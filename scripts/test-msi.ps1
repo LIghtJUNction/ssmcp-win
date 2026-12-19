@@ -84,6 +84,10 @@ try {
     if ($LASTEXITCODE -ne 0 -or ($installedVersion | Out-String).Trim() -ne 'ssmcp 0.28.1') {
         throw 'Installed CLI did not execute correctly'
     }
+    $installedRouteUsage = & (Join-Path $install 'cli\ssmcp.exe') route --help
+    if ($LASTEXITCODE -ne 0 -or ($installedRouteUsage | Out-String) -notmatch 'route terminal USER@RELAY DEVICE cmd\|powershell COMMAND') {
+        throw 'Installed CLI does not advertise the dedicated terminal command'
+    }
     $shell = New-Object -ComObject WScript.Shell
     if (!(Test-Path $shortcutPath) -or $shell.CreateShortcut($shortcutPath).TargetPath -ne (Join-Path $install 'SSMCP.exe')) {
         throw 'Start menu shortcut missing or targeting the wrong file'

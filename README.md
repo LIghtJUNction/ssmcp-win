@@ -10,8 +10,8 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 选择 Windows x64 安装方式：
 
-- **安装版（ssmcp-win-v0.2.3-x64.msi）**：双击为当前用户安装，完成后从开始菜单打开 SSMCP。无需管理员权限；可在 Windows「已安装的应用」中卸载。配置、已保存授权和信任记录不会被安装器删除。
-- **便携版（ssmcp-win-v0.2.3-x64.zip）**：解压整个目录并运行 SSMCP.exe；不要只复制 EXE，随附的 DLL 和 CLI 都是运行所需文件。
+- **安装版（ssmcp-win-v0.2.4-x64.msi）**：双击为当前用户安装，完成后从开始菜单打开 SSMCP。无需管理员权限；可在 Windows「已安装的应用」中卸载。配置、已保存授权和信任记录不会被安装器删除。
+- **便携版（ssmcp-win-v0.2.4-x64.zip）**：解压整个目录并运行 SSMCP.exe；不要只复制 EXE，随附的 DLL 和 CLI 都是运行所需文件。
 
 两种包都无需额外安装 .NET，内置 SSMCP CLI v0.28.1。安装器不会创建后台服务或添加开机启动。
 

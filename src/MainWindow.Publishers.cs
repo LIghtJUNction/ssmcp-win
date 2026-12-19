@@ -140,7 +140,7 @@ public partial class MainWindow
                 $"确认发布（含 {names}）", async () =>
                 {
                     if (!WindowsShellPublication.SameLocalPath(config, stablePath) || UseInput.IsChecked == true
-                        || LaunchConfig.Lines(Overrides.Text).Length != 0)
+                        || LaunchConfig.Lines(Overrides.Text).Length != 0 || Target.Text.Trim() != target)
                     {
                         Notify("发布配置已切换；请重新选择发布。", true);
                         return;

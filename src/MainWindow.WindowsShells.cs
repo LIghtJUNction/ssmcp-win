@@ -35,10 +35,11 @@ public partial class MainWindow
             && tree.TryGetProperty("windows_terminal", out var section) && section.ValueKind == JsonValueKind.Object;
         var policy = supportsShellConfig ? tree.GetProperty("windows_terminal") : default;
         var effective = supportsShellConfig && policy.TryGetProperty("effective", out var value) ? value : default;
-        configuredShells = WindowsShellPublication.Choices(IsTrue(effective, "cmd"), IsTrue(effective, "powershell"));
+        var fresh = supportsShellConfig && IsTrue(policy, "fresh_default_available");
+        freshDefaultShellProfile = fresh && WindowsShellPublication.SameLocalPath(config, defaultConfig);
+        configuredShells = fresh && !freshDefaultShellProfile ? WindowsShells.None
+            : WindowsShellPublication.Choices(IsTrue(effective, "cmd"), IsTrue(effective, "powershell"));
         writableShellConfig = supportsShellConfig && IsTrue(policy, "editable");
-        freshDefaultShellProfile = supportsShellConfig && WindowsShellPublication.SameLocalPath(config, defaultConfig)
-            && IsTrue(policy, "fresh_default_available");
         shellConfigSource = supportsShellConfig ? policy.Text("source_file") : null;
         LoadShellPreferences();
     }
@@ -49,6 +50,7 @@ public partial class MainWindow
     private void LoadShellPreferences()
     {
         PreferPowerShell.IsChecked = freshDefaultShellProfile || configuredShells.HasFlag(WindowsShells.PowerShell);
+        PreferPowerShell.Content = freshDefaultShellProfile ? "PowerShell（默认）" : "PowerShell";
         PreferCmd.IsChecked = configuredShells.HasFlag(WindowsShells.Cmd);
         PreferPowerShell.IsEnabled = writableShellConfig;
         PreferCmd.IsEnabled = writableShellConfig;

@@ -511,6 +511,15 @@ internal static class Program
                 "Selecting the canonical path for the mixed-separator default must still stay implicit");
             Check(Invocations(fixture).Any(a => a.SequenceEqual(["config", "tree"])),
                 "Use implicit default config, not explicit -F for empty setup");
+            var custom = Path.Combine(fixture, "custom", NewConfig);
+            task = (Task)reselect.Invoke(window, [custom])!;
+            WaitFor(() => task.IsCompleted);
+            task.GetAwaiter().GetResult();
+            Check(Get<CheckBox>(window, "PreferPowerShell").IsChecked == false && !File.Exists(custom),
+                "A missing explicitly selected file does not inherit the default profile recommendation");
+            task = (Task)reselect.Invoke(window, [target])!;
+            WaitFor(() => task.IsCompleted);
+            task.GetAwaiter().GetResult();
             var configPage = Get<Button>(window, "MenuButton").ContextMenu.Items.OfType<MenuItem>()
                 .Single(item => Equals(item.Tag, "Config"));
             configPage.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

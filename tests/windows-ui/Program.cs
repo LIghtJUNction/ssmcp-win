@@ -24,7 +24,17 @@ internal static class Program
 
         var app = new App();
         app.InitializeComponent();
+        app.StartupUri = null; // The fixture supplies its own isolated windows.
         app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        return app.Dispatcher.Invoke(RunWindowsChecks, DispatcherPriority.Normal);
+    }
+
+    private static int RunWindowsChecks()
+    {
+        // WPF publishes from a dispatcher's synchronization context in the app.
+        // Invoke the fixture within that same context so asynchronous CLI cleanup returns to the UI thread.
+        Check(SynchronizationContext.Current is DispatcherSynchronizationContext,
+            "Native fixture must run inside a WPF dispatcher operation");
         var root = Directory.CreateTempSubdirectory("ssmcp-ui-").FullName;
         var cli = Path.Combine(AppContext.BaseDirectory, "cli");
         if (Directory.Exists(cli))

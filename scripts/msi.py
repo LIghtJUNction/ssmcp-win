@@ -6,7 +6,11 @@ import uuid
 import xml.etree.ElementTree as ET
 
 WIX = "http://wixtoolset.org/schemas/v4/wxs"
+NETFX = "http://wixtoolset.org/schemas/v4/wxs/netfx"
 ET.register_namespace("", WIX)
+ET.register_namespace("netfx", NETFX)
+DESKTOP_RUNTIME_URL = "https://dotnet.microsoft.com/download/dotnet/11.0"
+DESKTOP_RUNTIME_REQUIRED = 'NOT Installed AND SSMCP_DESKTOP_RUNTIME <> "0"'
 UPGRADE_CODE = uuid.UUID("39b9320d-c77a-4dc8-a1a1-42a679b902f1")
 KEY = r"Software\LIghtJUNction\SSMCP Desktop\Installer"
 
@@ -49,6 +53,52 @@ def make_source(payload, version, flavor="full"):
          Property="SSMCP_SAME_VERSION")
     node(package, "Launch", Condition="Installed OR NOT SSMCP_SAME_VERSION",
          Message="Another SSMCP package of the same version is installed. Uninstall it first to switch packages.")
+    ui = node(package, "UI")
+    node(ui, "TextStyle", Id="SsmcpInstallerFont", FaceName="Segoe UI", Size="9")
+    node(package, "Property", Id="DefaultUIFont", Value="SsmcpInstallerFont")
+    node(package, "Property", Id="SSMCP_OPEN_AFTER_INSTALL", Value="1")
+    node(package, "CustomAction", Id="SsmcpOpenInstalledGui",
+         BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)", DllEntry="WixUnelevatedShellExec",
+         Execute="immediate", Return="ignore")
+    finish = node(ui, "Dialog", Id="SsmcpInstallSucceeded", Width="320", Height="132",
+                  Title="SSMCP Setup Complete")
+    node(finish, "Control", Id="Message", Type="Text", X="16", Y="16", Width="288", Height="32",
+         Text="SSMCP for Windows is ready to use.")
+    node(finish, "Control", Id="OpenApp", Type="CheckBox", X="16", Y="63",
+         Width="220", Height="16", Property="SSMCP_OPEN_AFTER_INSTALL",
+         CheckBoxValue="1", Text="Open SSMCP")
+    done = node(finish, "Control", Id="Finish", Type="PushButton", X="247", Y="102",
+                Width="57", Height="18", Default="yes", Text="Finish")
+    open_app = 'SSMCP_OPEN_AFTER_INSTALL = "1" AND NOT Installed AND UILevel = 5'
+    node(done, "Publish", Property="WixUnelevatedShellExecTarget",
+         Value=f"[#{ident('payload', 'SSMCP.exe')}]", Condition=open_app, Order="1")
+    node(done, "Publish", Event="DoAction", Value="SsmcpOpenInstalledGui",
+         Condition=open_app, Order="2")
+    node(done, "Publish", Event="EndDialog", Value="Return", Condition="1", Order="3")
+    ui_sequence = node(package, "InstallUISequence")
+    node(ui_sequence, "Show", Dialog="SsmcpInstallSucceeded", OnExit="success",
+         Condition="UILevel = 5 AND NOT Installed")
+    if flavor == "light":
+        ET.SubElement(package, f"{{{NETFX}}}DotNetCompatibilityCheck",
+                      Id="DesktopRuntimeX64", Property="SSMCP_DESKTOP_RUNTIME",
+                      Platform="x64", RuntimeType="desktop", Version="11.0.0",
+                      RollForward="minor")
+        node(package, "Launch", Condition=f"NOT ({DESKTOP_RUNTIME_REQUIRED})",
+             Message=f"SSMCP Light requires Microsoft .NET 11 Desktop Runtime (x64). "
+                     f"Download it from {DESKTOP_RUNTIME_URL} or use the full SSMCP installer.")
+        dialog = node(ui, "Dialog", Id="SsmcpDesktopRuntimeMissing", Width="320", Height="132",
+                      Title="SSMCP Light Setup")
+        node(dialog, "Control", Id="Message", Type="Text", X="16", Y="16", Width="288", Height="42",
+             Text="SSMCP Light requires Microsoft .NET 11 Desktop Runtime (x64). "
+                  "Install it and reopen this installer, or use the full SSMCP installer.")
+        node(dialog, "Control", Id="Download", Type="Hyperlink", X="16", Y="63",
+             Width="288", Height="16", TabSkip="no",
+             Text=f'<a href="{DESKTOP_RUNTIME_URL}">Open official Microsoft download page</a>')
+        close = node(dialog, "Control", Id="Close", Type="PushButton", X="247", Y="102",
+                     Width="57", Height="18", Default="yes", Cancel="yes", Text="Close")
+        node(close, "Publish", Event="EndDialog", Value="Exit", Condition="1")
+        node(ui_sequence, "Show", Dialog="SsmcpDesktopRuntimeMissing",
+             OnExit="error", Condition=f"UILevel = 5 AND SSMCP_DESKTOP_RUNTIME AND ({DESKTOP_RUNTIME_REQUIRED})")
     node(package, "MediaTemplate", EmbedCab="yes", CompressionLevel="high")
     local = node(package, "StandardDirectory", Id="LocalAppDataFolder")
     dirs = {".": node(local, "Directory", Id="INSTALLFOLDER", Name="SSMCP Desktop")}

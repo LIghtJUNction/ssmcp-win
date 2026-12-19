@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $Payload = (Resolve-Path $Payload).Path
 $config = Get-Content "$Payload/SSMCP.runtimeconfig.json" -Raw | ConvertFrom-Json
 $frameworks = @($config.runtimeOptions.frameworks) + @($config.runtimeOptions.framework)
-if (!($frameworks | Where-Object { $_.name -eq 'Microsoft.WindowsDesktop.App' -and $_.version -match '^10\.' })) {
-    throw 'Light package must explicitly depend on the .NET 10 Windows Desktop runtime'
+if (!($frameworks | Where-Object { $_.name -eq 'Microsoft.WindowsDesktop.App' -and $_.version -match '^11\.' })) {
+    throw 'Light package must explicitly depend on the .NET 11 Windows Desktop runtime'
 }
 foreach ($file in @('coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'PresentationFramework.dll')) {
     if (Test-Path "$Payload/$file") { throw "Light package unexpectedly bundles $file" }
@@ -13,8 +13,8 @@ foreach ($file in @('coreclr.dll', 'hostfxr.dll', 'hostpolicy.dll', 'Presentatio
 # Only provide the real hostfxr, deliberately no shared .NET frameworks.
 # The x64 apphost must not start the app or silently use the runner's framework.
 $dotnetRoot = Split-Path -Parent (Get-Command dotnet -CommandType Application).Source
-$fxr = Get-ChildItem "$dotnetRoot/host/fxr" -Directory | Where-Object { $_.Name -match '^10\.' } | Select-Object -Last 1
-if (!$fxr) { throw 'The runner has no .NET 10 hostfxr for the missing-runtime fixture' }
+$fxr = Get-ChildItem "$dotnetRoot/host/fxr" -Directory | Where-Object { $_.Name -match '^11\.' } | Select-Object -Last 1
+if (!$fxr) { throw 'The runner has no .NET 11 hostfxr for the missing-runtime fixture' }
 $emptyRoot = Join-Path $env:RUNNER_TEMP ('ssmcp-no-runtime-' + [Guid]::NewGuid())
 New-Item -ItemType Directory -Force -Path "$emptyRoot/host/fxr/$($fxr.Name)" | Out-Null
 Copy-Item "$($fxr.FullName)/hostfxr.dll" "$emptyRoot/host/fxr/$($fxr.Name)/hostfxr.dll"

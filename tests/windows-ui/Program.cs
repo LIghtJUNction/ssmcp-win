@@ -473,6 +473,14 @@ internal static class Program
                 "Selecting the canonical path for the mixed-separator default must still stay implicit");
             Check(Invocations(fixture).Any(a => a.SequenceEqual(["config", "tree"])),
                 "Use implicit default config, not explicit -F for empty setup");
+            var configPage = Get<Button>(window, "MenuButton").ContextMenu.Items.OfType<MenuItem>()
+                .Single(item => Equals(item.Tag, "Config"));
+            configPage.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Click(Children<Button>(window).Single(button => Equals(button.Content, "检查磁盘配置")));
+            WaitFor(() => Get<TextBlock>(window, "NoticeText").Text.Contains("磁盘配置校验通过"));
+            Check(Invocations(fixture).Any(a => a.SequenceEqual(["config", "validate"])) &&
+                  !Directory.Exists(Path.GetDirectoryName(target)!),
+                "Check disk config must stay implicit and must not create directories");
             Get<TextBox>(window, "TomlEditor").Text = "publisher_name = \"fixture\"";
             Click(Get<Button>(window, "SaveButton"));
             WaitFor(() => File.Exists(target) && Get<TextBlock>(window, "ConfigState").Text == "已读取主文件");
@@ -502,7 +510,7 @@ internal static class Program
             ? Path.Combine(root, ".ssmcp", NewConfig) : Path.Combine(root, NewConfig);
         bool explicitPath = arguments.Length >= 2 && arguments[0] == "-F";
         string[] args = explicitPath ? arguments[2..] : arguments;
-        if (explicitPath && args.FirstOrDefault() == "config" && !File.Exists(arguments[1]))
+        if (explicitPath && args.SequenceEqual(["config", "validate"]) && !File.Exists(arguments[1]))
         {
             Console.Error.WriteLine("Configuration path does not exist.");
             return 1;
@@ -512,6 +520,7 @@ internal static class Program
             Path.GetDirectoryName(config) + "/" + Path.GetFileName(config));
         else if (args.SequenceEqual(["config", "read"])) Console.WriteLine(JsonSerializer.Serialize(
             File.Exists(config) ? File.ReadAllText(config) : null));
+        else if (args.SequenceEqual(["config", "validate"])) Console.WriteLine("""{"valid":true,"sources":[]}""");
         else if (args.SequenceEqual(["config", "save"]))
         {
             using var request = JsonDocument.Parse(Console.ReadLine()!);

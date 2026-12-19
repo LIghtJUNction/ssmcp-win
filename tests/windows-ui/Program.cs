@@ -465,6 +465,12 @@ internal static class Program
             Check(Get<Border>(window, "Notice").Visibility == Visibility.Collapsed &&
                   Get<TextBlock>(window, "ConfigState").Text.Contains("主文件尚未创建"),
                 "Missing default config must open in the normal empty state");
+            var reselect = typeof(MainWindow).GetMethod("SelectConfig", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var task = (Task)reselect.Invoke(window, [Path.GetFullPath(target)])!;
+            WaitFor(() => task.IsCompleted);
+            task.GetAwaiter().GetResult();
+            Check(Invocations(fixture).Where(a => a.Contains("read") || a.Contains("tree")).All(a => !a.Contains("-F")),
+                "Selecting the canonical path for the mixed-separator default must still stay implicit");
             Check(Invocations(fixture).Any(a => a.SequenceEqual(["config", "tree"])),
                 "Use implicit default config, not explicit -F for empty setup");
             Get<TextBox>(window, "TomlEditor").Text = "publisher_name = \"fixture\"";
@@ -502,7 +508,8 @@ internal static class Program
             return 1;
         }
         if (args.SequenceEqual(["--version"])) Console.WriteLine("ssmcp fixture");
-        else if (args.SequenceEqual(["config", "path"])) Console.WriteLine(config);
+        else if (args.SequenceEqual(["config", "path"])) Console.WriteLine(
+            Path.GetDirectoryName(config) + "/" + Path.GetFileName(config));
         else if (args.SequenceEqual(["config", "read"])) Console.WriteLine(JsonSerializer.Serialize(
             File.Exists(config) ? File.ReadAllText(config) : null));
         else if (args.SequenceEqual(["config", "save"]))
@@ -515,7 +522,7 @@ internal static class Program
         }
         else if (args.SequenceEqual(["config", "tree"])) Console.WriteLine(JsonSerializer.Serialize(new
         {
-            sources = new[] { config }, revision = "fixture", shared = Array.Empty<object>(),
+            sources = new[] { Path.GetDirectoryName(config) + "/" + Path.GetFileName(config) }, revision = "fixture", shared = Array.Empty<object>(),
             hosts = Array.Empty<object>(), resources = Array.Empty<object>(),
         }));
         else if (args.SequenceEqual(["auth", "list", "--json"])) Console.WriteLine("[]");

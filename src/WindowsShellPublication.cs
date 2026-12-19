@@ -74,7 +74,14 @@ internal static class WindowsShellPublication
         && string.Equals(selected, defaultPath, StringComparison.OrdinalIgnoreCase)
         && sources.ValueKind == JsonValueKind.Array && sources.GetArrayLength() == 1
         && sources[0].ValueKind == JsonValueKind.String
-        && string.Equals(sources[0].GetString(), defaultPath, StringComparison.OrdinalIgnoreCase);
+        && SameLocalPath(sources[0].GetString(), defaultPath);
+
+    internal static bool SameLocalPath(string? left, string? right)
+    {
+        if (left is null || right is null || !Path.IsPathFullyQualified(left) || !Path.IsPathFullyQualified(right)) return false;
+        try { return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { return false; }
+    }
 
     internal static bool SupportsOwnerAddress(string target)
     {

@@ -121,7 +121,7 @@ public partial class MainWindow : Window
         await Perform(async () =>
         {
             CliVersion.Text = (await Checked(["--version"])).Output.Trim();
-            defaultConfig = (await Checked(["config", "path"])).Output.TrimEnd('\r', '\n');
+            defaultConfig = Path.GetFullPath((await Checked(["config", "path"])).Output.TrimEnd('\r', '\n'));
             await SelectConfig(defaultConfig);
         });
         await Perform(RefreshIdentity);
@@ -132,7 +132,7 @@ public partial class MainWindow : Window
         => Checked(args, DefaultAwareConfig(config), input);
 
     private string? DefaultAwareConfig(string? path) =>
-        string.Equals(path, defaultConfig, StringComparison.OrdinalIgnoreCase) ? null : path;
+        WindowsShellPublication.SameLocalPath(path, defaultConfig) ? null : path;
 
     private async Task<CliResult> Checked(string[] args, string? selected = null, string? input = null)
     {

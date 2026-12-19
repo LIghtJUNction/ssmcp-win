@@ -75,8 +75,7 @@ public partial class MainWindow
     }
 
     // Omitting -F lets the CLI handle a missing default file on first launch.
-    private string? SelectedFile => string.Equals(config, defaultConfig, StringComparison.OrdinalIgnoreCase)
-        ? null : config;
+    private string? SelectedFile => DefaultAwareConfig(config);
 
     private LaunchConfig CurrentLaunch()
     {

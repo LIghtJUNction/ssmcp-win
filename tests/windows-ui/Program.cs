@@ -62,6 +62,7 @@ internal static class Program
             var fresh = Path.Combine(root, "fresh-shell-profile");
             var window = Start(fresh);
             CheckAndroidDesign(window);
+            CheckUpdatePreview(window);
             var cmd = Get<CheckBox>(window, "PublishCmd");
             var ps = Get<CheckBox>(window, "PublishPowerShell");
             Check(cmd.IsChecked == true && ps.IsChecked == true, "Clean profile should preselect both supported shells");
@@ -127,6 +128,53 @@ internal static class Program
             Directory.Delete(root, recursive: true);
             Directory.Delete(cli, recursive: true);
         }
+    }
+
+    private static void CheckUpdatePreview(MainWindow window)
+    {
+        var entry = Get<Button>(window, "UpdatesButton");
+        Check(entry.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(entry) == "检查更新",
+            "The update entry must be accessible and available without a relay");
+        var assembly = typeof(MainWindow).Assembly;
+        var asset = Activator.CreateInstance(assembly.GetType("Ssmcp.Windows.ReleaseAsset")!,
+            new Uri("https://github.com/LIghtJUNction/ssmcp-win/releases/download/v0.2.5/ssmcp-win-v0.2.5-x64.msi"),
+            16L, new string('a', 64));
+        var release = Activator.CreateInstance(assembly.GetType("Ssmcp.Windows.DesktopUpdate")!,
+            new Version(0, 2, 5), new Uri("https://github.com/LIghtJUNction/ssmcp-win/releases/tag/v0.2.5"), asset);
+        var method = typeof(MainWindow).GetMethod("CreateUpdateOffer", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var dialog = (Window)method.Invoke(window, [new Version(0, 2, 4), release, true])!;
+        Check(dialog.Title == "更新至 v0.2.5", "Native update dialog identifies the newer stable version");
+        bool captured = false;
+        dialog.ContentRendered += (_, _) =>
+        {
+            try
+            {
+                var visual = (FrameworkElement)dialog.Content;
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    (int)Math.Ceiling(visual.ActualWidth), (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                var rendered = new DrawingVisual();
+                using (var draw = rendered.RenderOpen())
+                {
+                    var bounds = new Rect(0, 0, visual.ActualWidth, visual.ActualHeight);
+                    draw.DrawRectangle(dialog.Background, null, bounds);
+                    draw.DrawRectangle(new VisualBrush(visual), null, bounds);
+                }
+                bitmap.Render(rendered);
+                var path = Environment.GetEnvironmentVariable("SSMCP_WINDOWS_UPDATE_PREVIEW");
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                    using var output = File.Open(path, FileMode.Create, FileAccess.Write, FileShare.None);
+                    png.Save(output);
+                }
+                captured = true;
+            }
+            finally { dialog.DialogResult = false; }
+        };
+        Check(dialog.ShowDialog() == false && captured,
+            "The actual update dialog must render; the offline fixture never installs");
+        Console.WriteLine("Native WPF update dialog rendered with a synthetic stable release.");
     }
 
     private static void CheckAndroidDesign(MainWindow window)

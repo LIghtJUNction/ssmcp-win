@@ -490,6 +490,7 @@ public partial class MainWindow : Window
         {
             cli.StopAll();
             closing = true;
+            updateDuringWindow.Cancel();
         }
         catch (Exception error)
         {

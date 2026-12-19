@@ -34,6 +34,8 @@
                 <RadioButton x:Name="ConsoleNav" Tag="Console" Content="命令行" GroupName="Navigation" Style="{StaticResource Nav}" Click="Navigate"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="UpdatesButton" Content="更新" ToolTip="检查 SSMCP 客户端更新"
+                        AutomationProperties.Name="检查更新" Style="{StaticResource Quiet}" Click="CheckForUpdates"/>
                 <Button x:Name="RelayLoginButton" Content="登录中继" Style="{StaticResource Quiet}" Click="AuthorizeRelay"
                         ToolTip="访问中继上已授权的资源，不发布本机"/>
                 <Button x:Name="LoginButton" Content="发布授权" Style="{StaticResource Quiet}" Click="AuthorizeCurrent" ToolTip="用设备码或浏览器登录，保存授权但不发布"/>

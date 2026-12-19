@@ -193,3 +193,5 @@ finally
         Directory.Delete(preferenceRoot, recursive: true);
 }
 Console.WriteLine("Windows shell capabilities, preservation, explicit publish arguments, and persistent opt-outs passed.");
+
+await ReleaseUpdateChecks.RunAsync();

@@ -13,5 +13,6 @@
     <Compile Include="../src/LaunchConfig.cs" Link="LaunchConfig.cs"/>
     <Compile Include="../src/WindowsShellPublication.cs" Link="WindowsShellPublication.cs"/>
     <Compile Include="../src/RouteHistory.cs" Link="RouteHistory.cs"/>
+    <Compile Include="../src/ReleaseUpdates.cs" Link="ReleaseUpdates.cs"/>
   </ItemGroup>
 </Project>

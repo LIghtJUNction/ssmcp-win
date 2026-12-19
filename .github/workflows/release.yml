@@ -36,6 +36,8 @@ jobs:
             10.0.x
       - name: Check and build
         shell: pwsh
+        env:
+          SSMCP_WINDOWS_UPDATE_PREVIEW: ${{ runner.temp }}/ssmcp-update-preview.png
         run: |
           dotnet run --project tests/Checks.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -51,6 +53,11 @@ jobs:
           Pop-Location
           python scripts/build.py --ssmcp-source .upstream/ssmcp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-update-preview
+          path: ${{ runner.temp }}/ssmcp-update-preview.png
+          if-no-files-found: error
       - name: Install pinned WiX build tool
         shell: pwsh
         run: dotnet tool install wix --version 5.0.2 --tool-path .wix

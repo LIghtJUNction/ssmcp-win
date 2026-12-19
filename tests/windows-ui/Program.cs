@@ -133,6 +133,19 @@ internal static class Program
             Check(Get<CheckBox>(window, "PreferCmd").IsChecked == false, "An external TOML opt-out refreshes Resources");
             window.Close();
 
+            var bootstrap = Path.Combine(root, "confirmed-bootstrap");
+            window = Start(bootstrap);
+            Click(Get<Button>(window, "ConnectButton"));
+            WaitFor(() => Get<Button>(window, "NoticePrimary").IsVisible);
+            Check(!File.Exists(Path.Combine(bootstrap, NewConfig)) && !Invocations(bootstrap).Any(Launch),
+                "First publish previews the default before changing config or starting the child");
+            Click(Get<Button>(window, "NoticePrimary"));
+            Expect(bootstrap, ["--windows-config-shell", "powershell", Target]);
+            WaitFor(() => !Busy(window) && Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+            Check(File.ReadAllText(Path.Combine(bootstrap, NewConfig)) == Policy(false, true),
+                "Normal confirmed first publish bootstraps the default into CLI TOML");
+            window.Close();
+
             var existing = Path.Combine(root, "existing-empty-cli-config");
             Directory.CreateDirectory(existing);
             File.WriteAllText(Path.Combine(existing, NewConfig), "");
@@ -751,7 +764,7 @@ internal static class Program
             capabilities = new { windows_terminal_config = typed,
                 atomic_resource_mount = File.Exists(Path.Combine(root, "atomic-resource-supported")) },
             windows_terminal = new {
-                effective = new { cmd, powershell }, editable = typed,
+                effective = new { cmd, powershell = typed && contentsBefore is null || powershell }, editable = typed,
                 source_file = contentsBefore?.Contains("[windows_terminal]", StringComparison.Ordinal) == true ? config : null,
                 fresh_default_available = contentsBefore is null
             },

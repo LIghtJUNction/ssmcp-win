@@ -106,11 +106,13 @@ public partial class MainWindow
             var target = RequireTarget(Target.Text);
             var launch = CurrentLaunch();
             var stablePath = config;
+            string? startupRevision = null;
             if (launch.Input is null && launch.Flags.Length == 0)
             {
                 var tree = (await ConfigCommand(["config", "tree"])).Json();
                 if (closing || !WindowsShellPublication.SameLocalPath(config, stablePath) || Target.Text.Trim() != target) return;
                 ReadShellConfig(tree);
+                if (freshDefaultShellProfile) startupRevision = tree.Text("revision");
                 var current = CurrentLaunch();
                 if (current.Input != launch.Input || current.Flags.Length != 0) return;
             }
@@ -133,8 +135,9 @@ public partial class MainWindow
                 launch.File, false, identity, launch.Input) { OrdinaryFallback = ordinary };
             var names = string.Join("、", new[] { shells.HasFlag(WindowsShells.PowerShell) ? "PowerShell" : null,
                 shells.HasFlag(WindowsShells.Cmd) ? "CMD" : null }.Where(item => item is not null));
-            AskInNotice($"发布到 {target}：当前配置的资源，以及仅发布账号可用的 {names}。",
-                $"确认发布（含 {names}）", () =>
+            var rule = startupRevision is null ? "" : "首次发布会先把 PowerShell 默认值写入当前配置。";
+            AskInNotice($"发布到 {target}：当前配置的资源，以及仅发布账号可用的 {names}。{rule}",
+                $"确认发布（含 {names}）", async () =>
                 {
                     if (!WindowsShellPublication.SameLocalPath(config, stablePath) || UseInput.IsChecked == true
                         || LaunchConfig.Lines(Overrides.Text).Length != 0)
@@ -142,7 +145,23 @@ public partial class MainWindow
                         Notify("发布配置已切换；请重新选择发布。", true);
                         return;
                     }
-                    StartJob(terminal);
+                    if (startupRevision is not null && stablePath is not null)
+                    {
+                        if (busy || Unsaved)
+                        {
+                            Notify("请先保存或撤销 TOML 草稿，再重新确认发布。", true);
+                            return;
+                        }
+                        await Perform(async () =>
+                        {
+                            await ConfigCommand(["config", "terminal"], JsonSerializer.Serialize(new {
+                                revision = startupRevision, cmd = false, powershell = true, initialize_fresh = true
+                            }));
+                            await SelectConfig(stablePath);
+                            StartJob(terminal);
+                        });
+                    }
+                    else StartJob(terminal);
                 },
                 "本次仅发布配置资源", () => StartJob(ordinary));
         }

@@ -157,6 +157,7 @@ internal static class Program
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             window.Close();
             CheckMissingDefaultConfig(root);
+            CheckLocalResourceMountPicker(root);
             CheckAuthorizationLifecycle(root);
             CheckPublishLifecycle(root);
             Console.WriteLine("WPF clean profile, explicit publisher, saved opt-out, existing profile, old CLI, and route separation passed.");
@@ -489,6 +490,94 @@ internal static class Program
         finally { window.Close(); }
     }
 
+    private static void CheckLocalResourceMountPicker(string root)
+    {
+        var fixture = Path.Combine(root, "mount-existing-resources");
+        Directory.CreateDirectory(fixture);
+        var resources = Path.Combine(fixture, "resources.json");
+        File.WriteAllText(resources, """
+            [{"path":"/mcp/clock","transport":"http","kind":"directory","source":"http://127.0.0.1:19777/mcp","registered":true},
+             {"path":"/mcp/local-tool","transport":"stdio","kind":"directory","source":"C:/tools/synthetic.exe","registered":true},
+             {"path":"/local/readme","kind":"file","source":"../Files/read me.txt","registered":false},
+             {"path":"/local/notes","kind":"directory","source":"C:/Fixture Directory","registered":false},
+             {"path":"/unknown","kind":"unsupported","source":"should-not-appear","registered":false}]
+            """);
+        var window = Start(fixture);
+        try
+        {
+            var resourcesMenu = Get<Button>(window, "MenuButton").ContextMenu.Items.OfType<MenuItem>()
+                .Single(item => Equals(item.Tag, "Resources"));
+            resourcesMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Get<TextBox>(window, "ResourceFilter").Text = "unmatched-visual-filter";
+            var add = Children<Button>(window).Single(button => Equals(button.Content, "添加挂载"));
+            void Edit(bool confirm)
+            {
+                Exception? failure = null;
+                window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    var dialog = Application.Current.Windows.OfType<Window>().Single(w => w.Title == "添加挂载");
+                    try
+                    {
+                        string Name(DependencyObject target) => System.Windows.Automation.AutomationProperties.GetName(target);
+                        var combo = Children<ComboBox>(dialog).Single(control => Name(control) == "从本地资源选择");
+                        var text = Children<TextBox>(dialog).Single(control => Name(control) == "来源");
+                        var destination = Children<TextBox>(dialog).Single(control => Name(control) == "挂载路径");
+                        var mode = Children<TextBox>(dialog).Single(control => Name(control) == "权限（八进制）");
+                        var scope = Children<ComboBox>(dialog).Single(control => Name(control) == "作用范围");
+                        Check(combo.Items.Count == 4 && combo.SelectedIndex == -1 && text.Text == "",
+                            "Eligible configured resources are available even when the table is filtered; do not preselect.");
+                        Check(combo.Focusable && combo.IsTabStop &&
+                            System.Windows.Input.Keyboard.Focus(combo) == combo, "The resource picker accepts keyboard focus.");
+                        var mappings = new[] {
+                            ("/mcp/clock", "resource:/mcp/clock"),
+                            ("/mcp/local-tool", "resource:/mcp/local-tool"),
+                            ("/local/readme", "../Files/read me.txt"),
+                            ("/local/notes", "C:/Fixture Directory"),
+                        };
+                        foreach (var (path, expected) in mappings)
+                        {
+                            combo.SelectedItem = combo.Items.Cast<object>().Single(o =>
+                                (string)o.GetType().GetProperty("Path")!.GetValue(o)! == path);
+                            Check(text.Text == expected, $"Expected {expected} for {path}");
+                            Check(destination.Text == "/" && mode.Text == "0555" && scope.SelectedIndex == 0,
+                                "Choosing a source must not alter mount destination, permissions or scope.");
+                        }
+                        text.Text = "C:/manual override.txt";
+                        Check(combo.SelectedIndex == -1, "Manual source overrides selected resource.");
+                        Check(!File.Exists(Path.Combine(fixture, "fixture.mount")), "Selecting a source must never write a mount.");
+                        if (confirm)
+                        {
+                            combo.SelectedItem = combo.Items.Cast<object>().Single(o =>
+                                (string)o.GetType().GetProperty("Path")!.GetValue(o)! == "/mcp/clock");
+                            destination.Text = "/clock-copy";
+                            mode.Text = "0500";
+                            Click(Children<Button>(dialog).Single(button => Equals(button.Content, "确定")));
+                        }
+                    }
+                    catch (Exception error) { failure = error; }
+                    finally { if (dialog.IsVisible) dialog.Close(); }
+                }));
+                Click(add);
+                if (failure is not null) throw new InvalidOperationException("Mount picker verification failed.", failure);
+            }
+            Edit(false);
+            Check(!Invocations(fixture).Any(args => args.SequenceEqual(["config", "mount"])), "Cancel must not call CLI.");
+            Edit(true);
+            var saved = Path.Combine(fixture, "fixture.mount");
+            WaitFor(() => File.Exists(saved));
+            using var document = JsonDocument.Parse(File.ReadAllText(saved));
+            var mount = document.RootElement;
+            Check(mount.GetProperty("revision").GetString() == "fixture" &&
+                  mount.GetProperty("host").ValueKind == JsonValueKind.Null &&
+                  mount.GetProperty("path").GetString() == "/clock-copy" &&
+                  mount.GetProperty("source").GetString() == "resource:/mcp/clock" &&
+                  mount.GetProperty("mode").GetString() == "0500", "Explicit mount scope and permissions reach the CLI unchanged.");
+            Check(!Invocations(fixture).Any(Launch), "Adding a mount never begins publication.");
+            Console.WriteLine("Existing MCP/filesystem resource picker, keyboard focus, cancel and explicit CLI payload passed.");
+        }
+        finally { window.Close(); }
+    }
+
     private static bool Launch(string[] args) =>
         args.Contains(Target) || args.Contains("--background");
 
@@ -529,10 +618,18 @@ internal static class Program
             Directory.CreateDirectory(Path.GetDirectoryName(config)!);
             File.WriteAllText(config, contents);
         }
+        else if (args.SequenceEqual(["config", "mount"]))
+        {
+            var body = Console.ReadLine()!;
+            File.WriteAllText(Path.Combine(root, "fixture.mount.tmp"), body);
+            File.Move(Path.Combine(root, "fixture.mount.tmp"), Path.Combine(root, "fixture.mount"));
+        }
         else if (args.SequenceEqual(["config", "tree"])) Console.WriteLine(JsonSerializer.Serialize(new
         {
             sources = new[] { Path.GetDirectoryName(config) + "/" + Path.GetFileName(config) }, revision = "fixture", shared = Array.Empty<object>(),
-            hosts = Array.Empty<object>(), resources = Array.Empty<object>(),
+            hosts = Array.Empty<object>(), resources = File.Exists(Path.Combine(root, "resources.json"))
+                ? JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(root, "resources.json")))
+                : JsonSerializer.SerializeToElement(Array.Empty<object>()),
         }));
         else if (args.SequenceEqual(["auth", "list", "--json"])) Console.WriteLine("[]");
         else if (args.SequenceEqual(["--windows-shells-capabilities"]))

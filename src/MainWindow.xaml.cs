@@ -338,7 +338,10 @@ public partial class MainWindow : Window
             : text;
         MountGrid.ItemsSource = mounts;
         ResourceGrid.ItemsSource = tree.Rows("resources").Select(row => new ResourceRow(
-            row.Text("path") ?? "", row.Text("transport") ?? row.Text("kind") ?? "", row.Text("source") ?? "")).ToArray();
+            row.Text("path") ?? "",
+            row.Text("transport") ?? row.Text("kind") ?? "",
+            row.Text("source") ?? "",
+            row.TryGetProperty("registered", out var registered) ? registered.ValueKind == JsonValueKind.True : null)).ToArray();
         FilterResources(this, null);
         ConfigSources.Text = string.Join(Environment.NewLine, tree.Rows("sources").Select(row => row.GetString()));
         freshDefaultShellProfile = WindowsShellPublication.IsFreshDefault(
@@ -461,6 +464,29 @@ public partial class MainWindow : Window
         scope.IsEnabled = row is null;
         var path = dialog.TextField("挂载路径", row?.Path ?? "/");
         var source = dialog.TextField("来源", row?.Source ?? "", picker: "both");
+        var available = (ResourceGrid.ItemsSource as IEnumerable<ResourceRow> ?? [])
+            .Where(resource => resource.MountSource is not null)
+            .OrderBy(resource => resource.Path, StringComparer.Ordinal)
+            .ToArray();
+        if (available.Length == 0)
+        {
+            dialog.Choices("从本地资源选择", new[] { "暂无可选资源，可直接填写来源" }).IsEnabled = false;
+        }
+        else
+        {
+            var picker = dialog.Choices("从本地资源选择", available, index: -1);
+            picker.DisplayMemberPath = nameof(ResourceRow.Display);
+            picker.SelectionChanged += (_, _) =>
+            {
+                if (picker.SelectedItem is ResourceRow { MountSource: { } picked })
+                    source.Text = picked;
+            };
+            source.TextChanged += (_, _) =>
+            {
+                if (picker.SelectedItem is ResourceRow selected && source.Text != selected.MountSource)
+                    picker.SelectedIndex = -1;
+            };
+        }
         var mode = dialog.TextField("权限（八进制）", row?.Mode ?? "0555");
         if (dialog.ShowDialog() != true) return;
         await WriteTree("mount", new
@@ -544,7 +570,29 @@ internal sealed record MountRow(string Path, string Key, string Source, string M
 {
     public string Scope => Host ?? "所有目标";
 }
-internal sealed record ResourceRow(string Path, string Type, string Source);
+internal sealed record ResourceRow(string Path, string Type, string Source, bool? Registered)
+{
+    public string Display => $"{Path}  ·  {Type}";
+    public string? MountSource
+    {
+        get
+        {
+            if (Path.Length < 2 || !Path.StartsWith('/') || Path.Any(char.IsControl))
+                return null;
+            // For registered MCP resources, use their logical name rather than
+            // exposing the URL, executable, or personal headers as a file path.
+            if (Registered != false && Type is "http" or "stdio" or "network")
+                return $"resource:{Path}";
+            // config tree's local file/folder rows are derived from configured
+            // filesystem mounts, not registered resource names. Reuse the source
+            // exactly so relative paths keep the selected config's resolution.
+            if (Registered == false && Type is "file" or "directory" &&
+                !string.IsNullOrWhiteSpace(Source) && !Source.Contains('\0'))
+                return Source;
+            return null;
+        }
+    }
+}
 internal sealed record TrustRow(string Authority, string Fingerprint);
 internal sealed record AccountRow(string Id, string Target, string RawStatus)
 {

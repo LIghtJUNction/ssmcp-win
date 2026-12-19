@@ -61,6 +61,7 @@ internal static class Program
 
             var fresh = Path.Combine(root, "fresh-shell-profile");
             var window = Start(fresh);
+            CheckAndroidDesign(window);
             var cmd = Get<CheckBox>(window, "PublishCmd");
             var ps = Get<CheckBox>(window, "PublishPowerShell");
             Check(cmd.IsChecked == true && ps.IsChecked == true, "Clean profile should preselect both supported shells");
@@ -126,6 +127,32 @@ internal static class Program
             Directory.Delete(root, recursive: true);
             Directory.Delete(cli, recursive: true);
         }
+    }
+
+    private static void CheckAndroidDesign(MainWindow window)
+    {
+        var brand = Get<System.Windows.Shapes.Path>(window, "ToolbarBrandMark");
+        var hero = Get<System.Windows.Shapes.Path>(window, "Mark");
+        Check(window.Icon is not null && ReferenceEquals(brand.Data, hero.Data),
+            "The window has a launcher icon, and both brand marks share the official geometry");
+        Check(brand.Data.Bounds.Width > 90 && brand.Data.Bounds.Height > 85,
+            "The full Android mark must be rendered, not a fallback placeholder");
+        var nav = Get<StackPanel>(window, "Navigation").Children.OfType<RadioButton>().ToArray();
+        Check(nav.Select(button => button.Tag as string).SequenceEqual(
+            ["Connect", "Resources", "Accounts", "Config", "Console"]),
+            "Pill navigation must keep the Windows labels, radio controls, and tab order");
+        var apply = typeof(App).GetMethod("ApplyAndroidAppearance", BindingFlags.Static | BindingFlags.NonPublic)!;
+        apply.Invoke(null, [Application.Current.Resources, true, false]);
+        WaitFor(() => ((SolidColorBrush)brand.Fill).Color == Color.FromRgb(0x14, 0x17, 0x1B));
+        Check(((SolidColorBrush)Application.Current.Resources["Accent"]).Color == Color.FromRgb(0x19, 0x52, 0xCD),
+            "Android Blue light palette");
+        apply.Invoke(null, [Application.Current.Resources, false, true]);
+        WaitFor(() => ((SolidColorBrush)brand.Fill).Color == SystemColors.WindowTextColor);
+        apply.Invoke(null, [Application.Current.Resources, false, false]);
+        WaitFor(() => ((SolidColorBrush)brand.Fill).Color == Color.FromRgb(0xF5, 0xF5, 0xF6));
+        Check(((SolidColorBrush)Application.Current.Resources["Accent"]).Color == Color.FromRgb(0xA3, 0xBF, 0xFF),
+            "Android Blue dark palette");
+        Console.WriteLine("Android mark, Windows navigation order, and live palette updates passed.");
     }
 
     private static MainWindow Start(string root, bool oldCli = false)

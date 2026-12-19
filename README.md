@@ -23,7 +23,17 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 点输入框里的调节图标展开发布选项。授权方式默认为自动，也可以选择设备码或浏览器。要启动配置里的多个目标，选择「后台发布」。
 
-在随附 CLI 支持时，发布页会显示 CMD（`/windows/cmd`）与 PowerShell（`/windows/powershell`）。全新配置默认勾选，可分别取消；已有配置不会自动添加，选择会在下次打开时保留。请填写完整的 `user@host` 并点击「开始发布」，命令才会共享给本人账号，在当前 Windows 用户权限下运行。后台发布、校验和中继登录不会添加它们。要撤掉已经共享的命令，请先停止该线路后重新发布。
+随附 CLI 和本机支持时，发布页会显示 CMD 与 PowerShell。全新配置默认勾选，可分别取消；已有配置不会自动添加，选择会保留。填写完整的 `user@host` 并点击「开始发布」，才会为本人账号开启所选终端。仅支持启用了 Windows 终端的原生中继；旧中继和 Worker 不支持。后台发布、校验和中继登录不会开启它们。已发布的终端可随线路停止。
+
+在另一台已登录同一账号的设备上调用；把 `DEVICE` 换成发布的 Windows 设备名：
+
+```powershell
+ssmcp route login USER@RELAY
+ssmcp route terminal USER@RELAY DEVICE cmd "echo SSMCP"
+ssmcp route terminal USER@RELAY DEVICE powershell "Write-Output SSMCP"
+```
+
+命令以当前 Windows 用户权限运行，不会作为普通资源挂载公开。
 
 ### 设备码登录
 
@@ -76,4 +86,4 @@ Linux 交叉构建 x64 时使用 MinGW-w64，并在上游仓库目录运行 `rus
 
 构建完成后运行 `artifacts/win-x64/SSMCP.exe`。复制到另一台电脑时保留整个 `win-x64` 目录，其中包含 .NET 桌面运行时、CLI 和 CLI 源码版本记录。
 
-界面基于 WPF。时间轴来自 CLI 发布事件，线段长度表示状态持续的时间。关闭 Windows 动画效果后，连接状态直接更新。
+界面基于 WPF，复用 [Android v0.2.9](https://github.com/LIghtJUNction/ssmcp/tree/android-v0.2.9/apps/ssmcp-android) 的官方标志、经典蓝与胶囊导航，并跟随 Windows 的浅色、深色和高对比度。Windows 图标可在安装了 `rsvg-convert` 的环境运行 `python3 scripts/update-android-icon.py` 重建。时间轴来自 CLI 发布事件；关闭 Windows 动画效果后，连接状态直接更新。

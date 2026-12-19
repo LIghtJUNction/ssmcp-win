@@ -13,6 +13,8 @@ public partial class MainWindow
 
     private void FitStage(object sender, SizeChangedEventArgs e) => ArrangeStage();
 
+    internal void InvalidateTimelineAppearance() => Strip.InvalidateVisual();
+
     private void FocusTarget()
     {
         Target.Focus();
@@ -45,7 +47,7 @@ public partial class MainWindow
         bool show = LaunchActions.Visibility != Visibility.Visible;
         if (!show && OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, e);
         LaunchActions.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        ToolsButton.Foreground = (Brush)FindResource(show ? "Accent" : "Muted");
+        ToolsButton.SetResourceReference(Control.ForegroundProperty, show ? "Accent" : "Muted");
         ArrangeStage();
         if (show) Reveal(LaunchActions);
         else ToolsButton.Focus();

@@ -6,7 +6,7 @@
         Style="{StaticResource {x:Type Window}}" UseLayoutRounding="True" Loaded="OnLoaded" Closing="OnClosing" KeyDown="WindowKey">
     <Grid x:Name="Root" SizeChanged="FitStage" MaxWidth="1260" Margin="34,0,19,0">
         <Grid.RowDefinitions>
-            <RowDefinition Height="68"/>
+            <RowDefinition Height="66"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -20,7 +20,9 @@
                     Style="{StaticResource Quiet}" HorizontalAlignment="Left" Padding="8,9" Margin="-8,0,0,0">
                 <StackPanel Orientation="Horizontal">
                     <Path x:Name="MenuGlyph" Style="{StaticResource Glyph}" Margin="0,0,11,0" Data="M2 7 H18 M2 13 H14"/>
-                    <TextBlock Text="SSMCP" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
+                    <Path x:Name="ToolbarBrandMark" Data="{StaticResource AndroidMark}" Fill="{DynamicResource Text}"
+                          Stretch="Uniform" Width="23" Height="23" Margin="0,0,8,0" IsHitTestVisible="False"/>
+                    <TextBlock Text="SSMCP" FontWeight="SemiBold" FontSize="17" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
             <StackPanel x:Name="Navigation" Grid.Column="1" Visibility="Collapsed" Orientation="Horizontal" VerticalAlignment="Center"
@@ -45,7 +47,7 @@
             <ScrollViewer x:Name="PageScroll" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="0,8,15,6">
                     <Border x:Name="Notice" Visibility="Collapsed" Padding="13,7" Margin="0,0,0,14"
-                            Background="{StaticResource Surface}" BorderBrush="{StaticResource Accent}" BorderThickness="2,0,0,0">
+                            Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Accent}" BorderThickness="2,0,0,0">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="×" ToolTip="关闭提示" Click="DismissNotice" Style="{StaticResource Quiet}" Margin="10,0,0,0"/>
                             <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -67,15 +69,16 @@
                     </Border>
                     <StackPanel x:Name="ConnectPage" MaxWidth="744">
                         <StackPanel x:Name="Launcher" MaxWidth="536">
-                            <local:LinkMark x:Name="Mark" Width="126" Height="86" Margin="0,0,0,36" IsHitTestVisible="False"/>
-                            <Border x:Name="Address" CornerRadius="33" Height="64" Padding="12,0,9,0"
-                                    Background="{StaticResource Surface}" BorderThickness="1">
+                            <Path x:Name="Mark" Data="{StaticResource AndroidMark}" Fill="{DynamicResource Text}" Stretch="Uniform"
+                                  Width="82" Height="82" Margin="0,0,0,24" IsHitTestVisible="False"/>
+                            <Border x:Name="Address" CornerRadius="18" Height="64" Padding="12,0,9,0"
+                                    Background="{DynamicResource Surface}" BorderThickness="1">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="#2B2E30"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>
                                         <Style.Triggers>
                                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                                <Setter Property="BorderBrush" Value="#505B5A"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                             </Trigger>
                                         </Style.Triggers>
                                     </Style>
@@ -90,7 +93,7 @@
                                               FontFamily="{StaticResource CodeFont}" Background="Transparent" BorderThickness="0"
                                               AutomationProperties.Name="发布目标" ToolTip="输入 user@host 或选择别名" KeyDown="TargetKey"/>
                                     <TextBlock Text="user@host" IsHitTestVisible="False" FontSize="{Binding FontSize, ElementName=Target}"
-                                               FontFamily="{StaticResource CodeFont}" VerticalAlignment="Center" Foreground="#92999C" Margin="13,0,38,0">
+                                               FontFamily="{StaticResource CodeFont}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="13,0,38,0">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -108,24 +111,24 @@
                                               Data="M2 6 H5 M10 6 H18 M2 14 H10 M15 14 H18 M5 6 A2.5 2.5 0 1 0 10 6 A2.5 2.5 0 1 0 5 6 M10 14 A2.5 2.5 0 1 0 15 14 A2.5 2.5 0 1 0 10 14"/>
                                     </Button>
                                     <Button x:Name="ConnectButton" Grid.Column="2" Style="{StaticResource Circle}" Width="44" Height="44"
-                                            Margin="8,0,0,0" Background="{StaticResource Text}" Foreground="{StaticResource Canvas}"
+                                            Margin="8,0,0,0" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
                                             Click="StartPublisher" AutomationProperties.Name="开始发布" ToolTip="开始发布">
                                         <Path Style="{StaticResource Glyph}" StrokeThickness="1.8" Margin="0" Data="M3 10 H17 M11 4 L17 10 11 16"/>
                                     </Button>
                                 </Grid>
                             </Border>
                             <Border x:Name="WindowsShellPanel" Visibility="Collapsed" Margin="0,12,0,0"
-                                    Padding="12,10" CornerRadius="12" BorderBrush="{StaticResource Stroke}" BorderThickness="1">
+                                    Padding="12,10" CornerRadius="12" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="本次发布的 Windows 命令" Foreground="{StaticResource Text}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="本次发布的 Windows 终端" Foreground="{DynamicResource Text}" FontWeight="SemiBold"/>
                                     <WrapPanel Margin="0,4,0,5">
                                         <CheckBox x:Name="PublishCmd" Content="CMD" Margin="0,2,18,2"
-                                                  Foreground="{StaticResource Text}" ToolTip="/windows/cmd" Click="ChangeShellChoices"/>
+                                                  Foreground="{DynamicResource Text}" ToolTip="在支持的原生中继上用 ssmcp route terminal 选择 cmd" Click="ChangeShellChoices"/>
                                         <CheckBox x:Name="PublishPowerShell" Content="PowerShell" Margin="0,2,0,2"
-                                                  Foreground="{StaticResource Text}" ToolTip="/windows/powershell" Click="ChangeShellChoices"/>
+                                                  Foreground="{DynamicResource Text}" ToolTip="在支持的原生中继上用 ssmcp route terminal 选择 powershell" Click="ChangeShellChoices"/>
                                     </WrapPanel>
-                                    <TextBlock Text="仅在新发布时共享给所选中继上的本人账号，以当前 Windows 用户身份执行。可取消勾选；已发布的线路请先停止。"
-                                               Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="仅支持已启用 Windows 终端的原生中继。开始发布后，本人可用 ssmcp route terminal，以普通权限运行；更改前请停止已发布的线路。"
+                                               Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
                             <Grid Margin="0,12,0,0">
@@ -134,27 +137,30 @@
                                     <ColumnDefinition Width="12"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Background="#101114" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="12">
+                                <Border Style="{StaticResource RoleCard}">
                                     <StackPanel>
-                                        <Button x:Name="PublishOnlyButton" Content="仅作为被控 · 开始发布" Style="{StaticResource Action}" Click="PublishOnly"
-                                                HorizontalAlignment="Left" AutomationProperties.HelpText="发布本机已配置挂载和所选 Windows 命令"/>
-                                        <TextBlock Text="发布本机已配置挂载和勾选的命令，不访问其他设备。" Margin="0,6,0,0"
-                                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="仅作为被控" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource Text}"/>
+                                        <TextBlock Text="发布本机已配置的资源，不访问其他设备。" Margin="0,6,0,12"
+                                                   Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                                        <Button x:Name="PublishOnlyButton" Content="开始发布" Style="{StaticResource RoleAction}" Click="PublishOnly"
+                                                HorizontalAlignment="Left" AutomationProperties.HelpText="发布本机已配置挂载和所选 Windows 终端"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Grid.Column="2" Background="#101114" BorderBrush="#A3BFFF" BorderThickness="1" CornerRadius="12" Padding="12">
+                                <Border Grid.Column="2" Style="{StaticResource RoleCard}">
                                     <StackPanel>
-                                        <Button Content="登录中继" Style="{StaticResource Primary}" Background="#A3BFFF" Foreground="#101114"
+                                        <TextBlock Text="中继访问" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource Text}"/>
+                                        <TextBlock Text="访问中继上已授权的资源，不自动发布本机。" Margin="0,6,0,12"
+                                                   Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                                        <Button Content="登录中继" Style="{StaticResource RoleAction}"
+                                                Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"
                                                 Click="AuthorizeRelay" HorizontalAlignment="Left" AutomationProperties.HelpText="授权访问中继上已允许的资源"/>
-                                        <TextBlock Text="访问中继上已授权的资源，不自动发布本机。" Margin="0,6,0,0"
-                                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
                             </Grid>
                             <StackPanel x:Name="LaunchActions" Visibility="Collapsed" Orientation="Horizontal"
                                         Margin="0,10,0,0" HorizontalAlignment="Center">
                                     <ComboBox x:Name="LoginMode" SelectionChanged="OptionsChanged" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="Transparent" Margin="0,0,4,0" FontSize="13"
-                                              Foreground="{StaticResource Muted}" Width="104" SelectedIndex="0" VerticalContentAlignment="Center" AutomationProperties.Name="授权方式">
+                                              Foreground="{DynamicResource Muted}" Width="104" SelectedIndex="0" VerticalContentAlignment="Center" AutomationProperties.Name="授权方式">
                                         <ComboBoxItem Content="自动授权"/>
                                         <ComboBoxItem Content="设备码"/>
                                         <ComboBoxItem Content="浏览器"/>
@@ -169,17 +175,17 @@
                             </StackPanel>
                             <DockPanel Margin="10,6,10,0" Visibility="{Binding Visibility, ElementName=ResetButton}">
                                 <Button DockPanel.Dock="Right" x:Name="ResetButton" Content="清除" Click="ResetOptions" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
-                                <TextBlock x:Name="LaunchSummary" VerticalAlignment="Center" Foreground="{StaticResource Accent}" FontSize="13"/>
+                                <TextBlock x:Name="LaunchSummary" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" FontSize="13"/>
                             </DockPanel>
                             <StackPanel x:Name="OptionsPanel" Visibility="Collapsed" Margin="0,6,0,0">
                                 <WrapPanel Margin="0,0,0,8">
                                     <RadioButton x:Name="UseFile" Content="当前文件" GroupName="Source" IsChecked="True" Checked="OptionsChanged" Style="{StaticResource SourceOption}"/>
                                     <RadioButton x:Name="UseInput" Content="独立 TOML" GroupName="Source" Checked="OptionsChanged" Style="{StaticResource SourceOption}"/>
                                 </WrapPanel>
-                                <TextBox x:Name="LaunchToml" Style="{StaticResource Mono}" Background="{StaticResource Rail}" BorderThickness="2,0,0,0" Visibility="Collapsed" AcceptsTab="True"
+                                <TextBox x:Name="LaunchToml" Style="{StaticResource Mono}" Background="{DynamicResource Rail}" BorderThickness="2,0,0,0" Visibility="Collapsed" AcceptsTab="True"
                                          Height="116" Margin="0,0,0,8" AutomationProperties.Name="独立 TOML" TextChanged="OptionsChanged" IsUndoEnabled="False"/>
                                 <TextBlock Text="每行覆盖一项，例如 /publisher_name=light" Style="{StaticResource Secondary}" Margin="0,2,0,7"/>
-                                <TextBox x:Name="Overrides" Style="{StaticResource Mono}" Background="{StaticResource Rail}" BorderThickness="2,0,0,0" Height="66" TextChanged="OptionsChanged"
+                                <TextBox x:Name="Overrides" Style="{StaticResource Mono}" Background="{DynamicResource Rail}" BorderThickness="2,0,0,0" Height="66" TextChanged="OptionsChanged"
                                          AutomationProperties.Name="启动参数覆盖" IsUndoEnabled="False"/>
                                 <DockPanel Margin="0,9,0,0">
                                     <Button x:Name="CheckLaunchButton" DockPanel.Dock="Right" Content="校验启动配置" Style="{StaticResource Action}" Margin="0" Click="CheckLaunch"/>
@@ -217,7 +223,7 @@
                                     </Button>
                                 </StackPanel>
                                 <Button x:Name="StopRoute" DockPanel.Dock="Right" Content="停止进程" Visibility="Collapsed"
-                                        Style="{StaticResource Quiet}" Foreground="{StaticResource Danger}" Click="StopPublisher"
+                                        Style="{StaticResource Quiet}" Foreground="{DynamicResource Danger}" Click="StopPublisher"
                                         MouseEnter="PreviewImpact" MouseLeave="PreviewImpact" GotKeyboardFocus="PreviewImpact" LostKeyboardFocus="PreviewImpact"/>
                                 <Button x:Name="AllLogs" DockPanel.Dock="Right" Content="全部线路" Visibility="Collapsed" Style="{StaticResource Quiet}" Click="ShowAllLogs"/>
                                 <DockPanel VerticalAlignment="Center" LastChildFill="False">
@@ -256,7 +262,7 @@
                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding DisplayState}" Value="{x:Static local:RouteState.Retrying}">
-                                                                <Setter Property="Foreground" Value="{StaticResource Waiting}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource Waiting}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -288,7 +294,7 @@
                                 </Grid.Style>
                                 <TextBlock Text="−60 s" FontFamily="{StaticResource CodeFont}" Style="{StaticResource Secondary}"/>
                                 <TextBlock Text="−30 s" FontFamily="{StaticResource CodeFont}" Style="{StaticResource Secondary}" HorizontalAlignment="Center"/>
-                                <TextBlock Text="现在" Foreground="{StaticResource Accent}" HorizontalAlignment="Right"
+                                <TextBlock Text="现在" Foreground="{DynamicResource Accent}" HorizontalAlignment="Right"
                                            FontSize="13" FontFamily="{StaticResource CodeFont}"/>
                             </Grid>
                         </Grid>
@@ -299,7 +305,7 @@
                                     <Button Click="ToggleJournal" Style="{StaticResource Quiet}" Padding="0,7" HorizontalAlignment="Left" AutomationProperties.Name="展开或收起日志">
                                         <StackPanel Orientation="Horizontal">
                                             <Path x:Name="LogArrow" Style="{StaticResource Glyph}" Margin="0,0,6,0" Data="M7 5 L12 10 7 15"/>
-                                            <TextBlock x:Name="ActivityTitle" Text="日志" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="ActivityTitle" Text="日志" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                                             <TextBlock x:Name="ProcessInfo" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                         </StackPanel>
                                     </Button>
@@ -328,7 +334,7 @@
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,12">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button Content="添加挂载" Style="{StaticResource Quiet}" Foreground="{StaticResource Accent}" Click="AddMount"/>
+                                        <Button Content="添加挂载" Style="{StaticResource Quiet}" Foreground="{DynamicResource Accent}" Click="AddMount"/>
                                         <Button Content="编辑…" Visibility="{Binding HasItems, ElementName=MountGrid, Converter={StaticResource WhenTrue}}" Style="{StaticResource Quiet}" Click="EditMount"/>
                                         <Button Content="移除" Visibility="{Binding HasItems, ElementName=MountGrid, Converter={StaticResource WhenTrue}}" Style="{StaticResource Quiet}" Click="RemoveMount"/>
                                     </StackPanel>
@@ -351,7 +357,7 @@
                         <Border Style="{StaticResource Panel}" Margin="0,25,0,0">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,9">
-                                    <Button Content="添加资源" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Foreground="{StaticResource Accent}" Click="AddResource"/>
+                                    <Button Content="添加资源" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Foreground="{DynamicResource Accent}" Click="AddResource"/>
                                     <TextBlock Text="本地资源" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
                                 </DockPanel>
                                 <Grid>
@@ -408,7 +414,7 @@
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,12">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button Content="添加指纹…" Style="{StaticResource Quiet}" Foreground="{StaticResource Accent}" Click="AddTrust"/>
+                                        <Button Content="添加指纹…" Style="{StaticResource Quiet}" Foreground="{DynamicResource Accent}" Click="AddTrust"/>
                                         <Button Content="移除指纹" Visibility="{Binding HasItems, ElementName=TrustGrid, Converter={StaticResource WhenTrue}}" Style="{StaticResource Quiet}" Click="RemoveTrust"/>
                                     </StackPanel>
                                     <TextBlock Text="可信服务器" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
@@ -447,7 +453,7 @@
                                 <TextBlock x:Name="ConfigState" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="17,0,0,0"/>
                             </DockPanel>
                             <TextBox x:Name="TomlEditor" Style="{StaticResource Mono}" Height="436" TextBlock.LineHeight="22" AcceptsTab="True" Padding="18,13"
-                                     Background="{StaticResource Rail}" BorderThickness="2,0,0,0" TextChanged="EditorChanged" AutomationProperties.Name="TOML 配置"/>
+                                     Background="{DynamicResource Rail}" BorderThickness="2,0,0,0" TextChanged="EditorChanged" AutomationProperties.Name="TOML 配置"/>
                             <TextBlock Text="保存时校验主文件和配置片段" Style="{StaticResource Secondary}" Margin="0,14,0,0"/>
                         </StackPanel>
                     </Grid>
@@ -472,11 +478,11 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Text="参数 · 每行一项" Style="{StaticResource Secondary}"/>
-                                    <TextBox x:Name="ConsoleArgs" Style="{StaticResource Mono}" Height="115" Background="{StaticResource Rail}" BorderThickness="0,0,0,1" Text="--help" Margin="0,7,0,0" AutomationProperties.Name="CLI 参数"/>
+                                    <TextBox x:Name="ConsoleArgs" Style="{StaticResource Mono}" Height="115" Background="{DynamicResource Rail}" BorderThickness="0,0,0,1" Text="--help" Margin="0,7,0,0" AutomationProperties.Name="CLI 参数"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="标准输入" Style="{StaticResource Secondary}"/>
-                                    <TextBox x:Name="ConsoleInput" Style="{StaticResource Mono}" Height="115" Background="{StaticResource Rail}" BorderThickness="0,0,0,1" Margin="0,7,0,0" AutomationProperties.Name="标准输入"/>
+                                    <TextBox x:Name="ConsoleInput" Style="{StaticResource Mono}" Height="115" Background="{DynamicResource Rail}" BorderThickness="0,0,0,1" Margin="0,7,0,0" AutomationProperties.Name="标准输入"/>
                                 </StackPanel>
                             </Grid>
                             <WrapPanel Margin="0,6,0,15">
@@ -492,9 +498,9 @@
             </ScrollViewer>
         </Grid>
         <DockPanel x:Name="FileBar" Grid.Row="2" Visibility="Collapsed" Height="44" Margin="0,0,15,4">
-            <TextBlock x:Name="CliVersion" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontFamily="{StaticResource CodeFont}" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock x:Name="CliVersion" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontFamily="{StaticResource CodeFont}" FontSize="12" VerticalAlignment="Center"/>
             <Button Click="ChooseConfig" Content="切换配置" Style="{StaticResource Quiet}" Padding="0,6,14,6" ToolTip="选择主配置文件"/>
-            <TextBlock x:Name="ConfigPathText" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontFamily="{StaticResource CodeFont}" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="ConfigPathText" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontFamily="{StaticResource CodeFont}" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
     </Grid>
 </Window>

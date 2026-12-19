@@ -165,8 +165,8 @@ public partial class MainWindow : Window
         if (closing)
             return;
         NoticeText.Text = message;
-        Notice.BorderBrush = (System.Windows.Media.Brush)FindResource(error ? "Danger" : "Accent");
-        NoticeText.Foreground = (System.Windows.Media.Brush)FindResource(error ? "Danger" : "Text");
+        Notice.SetResourceReference(Border.BorderBrushProperty, error ? "Danger" : "Accent");
+        NoticeText.SetResourceReference(TextBlock.ForegroundProperty, error ? "Danger" : "Text");
         Notice.Visibility = Visibility.Visible;
         PageScroll.ScrollToTop();
     }

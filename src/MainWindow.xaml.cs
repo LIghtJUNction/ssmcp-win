@@ -30,8 +30,12 @@ public partial class MainWindow : Window
     private bool busy;
     private bool closing;
 
-    public MainWindow()
+    public MainWindow() : this(WindowsShellPreference.DefaultPath()) { }
+
+    internal MainWindow(string? shellPreferenceFile)
     {
+        shellPreference = new WindowsShellPreference(shellPreferenceFile);
+        savedShells = shellPreference.Read();
         InitializeComponent();
         DeviceTitle.Text = Environment.MachineName;
         Strip.Replayed += DisplayMoment;
@@ -128,6 +132,7 @@ public partial class MainWindow : Window
             await SelectConfig(defaultConfig);
         });
         await Perform(RefreshIdentity);
+        await Perform(RefreshShellCapabilities);
     }
 
     private Task<CliResult> ConfigCommand(string[] args, string? input = null)
@@ -243,21 +248,26 @@ public partial class MainWindow : Window
     private async Task RefreshIdentity()
     {
         var accounts = await cli.RunAsync(["auth", "list", "--json"]);
+        AccountRow[] identities = [];
         if (!string.IsNullOrWhiteSpace(accounts.Output))
         {
-            AccountGrid.ItemsSource = accounts.Json().EnumerateArray().Select(row => new AccountRow(
+            identities = accounts.Json().EnumerateArray().Select(row => new AccountRow(
                 row.Text("id") ?? "", row.Text("label") ?? "",
                 row.Text("status") ?? "")).ToArray();
+            AccountGrid.ItemsSource = identities;
         }
         else
             accounts.RequireSuccess();
 
         var trust = await Checked(["trust", "list"]);
-        TrustGrid.ItemsSource = trust.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+        var trusted = trust.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split(' ', 2))
             .Where(parts => parts.Length == 2)
             .Select(parts => new TrustRow(parts[0], parts[1])).ToArray();
+        TrustGrid.ItemsSource = trusted;
         accounts.RequireSuccess();
+        existingShellIdentity = existingShellIdentity == true || identities.Length != 0 || trusted.Length != 0;
+        UpdateShellChoices();
     }
 
     private void ClearTree()
@@ -268,6 +278,8 @@ public partial class MainWindow : Window
         MountGrid.ItemsSource = null;
         ResourceGrid.ItemsSource = null;
         ConfigSources.Text = "";
+        freshDefaultShellProfile = false;
+        UpdateShellChoices();
     }
 
     private async Task RefreshTree()
@@ -293,6 +305,9 @@ public partial class MainWindow : Window
             row.Text("path") ?? "", row.Text("transport") ?? row.Text("kind") ?? "", row.Text("source") ?? "")).ToArray();
         FilterResources(this, null);
         ConfigSources.Text = string.Join(Environment.NewLine, tree.Rows("sources").Select(row => row.GetString()));
+        freshDefaultShellProfile = WindowsShellPublication.IsFreshDefault(
+            originalToml, tree.TryGetProperty("sources", out var sources) ? sources : default, config, defaultConfig);
+        UpdateShellChoices();
         if (tree.TryGetProperty("unavailable", out var unavailable) && unavailable.GetInt32() > 0)
             Notify($"有 {unavailable.GetInt32()} 个导入源无法读取。");
     }

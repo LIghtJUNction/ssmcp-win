@@ -123,3 +123,73 @@ foreach (string invalid in new[] {
     Check(LoginPrompt.FromEvent(parsed.RootElement, now) is null, "Reject malformed or unsafe authorization event");
 }
 Console.WriteLine("Device-code login/publish arguments and stderr authorization prompt checks passed.");
+
+const string nativeWindows = """{"cmd":true,"powershell":true}""";
+var capability = WindowsShellPublication.Capabilities(new(0, nativeWindows, ""));
+Check(capability == WindowsShells.Both, "Tool pair from the pinned CLI");
+Check(WindowsShellPublication.Capabilities(new(0, """{"cmd":false,"powershell":true}""", ""))
+    == WindowsShells.PowerShell, "Unavailable native executable must be omitted separately");
+foreach (var result in new CliResult[]
+         { new(2, nativeWindows, "unknown option"), new(0, "help", ""), new(0, """{"cmd":"true","powershell":true}""", ""),
+           new(0, """{"cmd":true}""", "") })
+    Check(WindowsShellPublication.Capabilities(result) == WindowsShells.None, "Old or malformed CLI must fail closed");
+Check(WindowsShellPublication.CapabilityFlag.StartsWith('-'), "Do not probe the CLI's publisher-alias namespace");
+
+const string selectedPath = @"C:\Users\tester\ssmcp\config.toml";
+using var cleanSources = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new[] { selectedPath }));
+using var fragmentSources = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(
+    new[] { selectedPath, @"C:\Users\tester\ssmcp\config.d\20-existing.toml" }));
+Check(WindowsShellPublication.IsFreshDefault(null, cleanSources.RootElement, selectedPath, selectedPath),
+    "A missing main file on the default path is represented as the first source");
+Check(!WindowsShellPublication.IsFreshDefault("", cleanSources.RootElement, selectedPath, selectedPath),
+    "An existing empty file can represent an intentional unmount");
+Check(!WindowsShellPublication.IsFreshDefault(null, fragmentSources.RootElement, selectedPath, selectedPath),
+    "A fragment-only profile is existing data");
+Check(!WindowsShellPublication.IsFreshDefault(null, default, selectedPath, selectedPath),
+    "Unknown config state is not a clean profile");
+Check(!WindowsShellPublication.IsFreshDefault(null, cleanSources.RootElement, selectedPath + "-custom", selectedPath),
+    "A manually selected profile is not a fresh default");
+Check(WindowsShellPublication.Initial(capability, null, true) == WindowsShells.Both, "Clean profile defaults");
+Check(WindowsShellPublication.Initial(capability, null, false) == WindowsShells.None, "No defaults for an existing profile");
+Check(WindowsShellPublication.Initial(capability, WindowsShells.None, true) == WindowsShells.None,
+    "Both unchecked must remain unchecked across starts");
+Check(WindowsShellPublication.Initial(WindowsShells.PowerShell, WindowsShells.Cmd, true) == WindowsShells.None,
+    "A saved choice cannot activate a missing interpreter");
+Check(WindowsShellPublication.Foreground(fromFile, "demo@relay.example", mode, WindowsShells.Both, capability)
+    .SequenceEqual([.. fromFile.Flags, "--windows-shell", "cmd", "--windows-shell", "powershell",
+        "demo@relay.example", "--device-code"]), "Only the foreground snapshot forwards selected shells and device-code mode");
+Check(WindowsShellPublication.Foreground(fromStdin, "demo@relay.example", mode, WindowsShells.Cmd, WindowsShells.None)
+    .SequenceEqual([.. fromStdin.Flags, "demo@relay.example", "--device-code"]),
+    "No shell flags with unsupported CLI, even if previously selected; stdin snapshot unchanged");
+Check(WindowsShellPublication.Foreground(fromFile, "demo@relay.example", mode, WindowsShells.PowerShell, capability)
+    .SequenceEqual([.. fromFile.Flags, "--windows-shell", "powershell", "demo@relay.example", "--device-code"]),
+    "Unchecking CMD must not publish it");
+Check(WindowsShellPublication.Foreground(fromFile, "demo-alias", mode, WindowsShells.None, capability)
+    .SequenceEqual([.. fromFile.Flags, "demo-alias", "--device-code"]), "Keep aliases for ordinary publishing");
+try
+{
+    _ = WindowsShellPublication.Foreground(fromFile, "demo-alias", mode, WindowsShells.Cmd, capability);
+    throw new Exception("Shell publishing requires the same explicit owner@relay constraint as the native CLI");
+}
+catch (InvalidOperationException) { }
+
+var preferenceRoot = Path.Combine(Path.GetTempPath(), $"ssmcp-win-checks-{Guid.NewGuid():N}");
+try
+{
+    var preferenceFile = Path.Combine(preferenceRoot, "shell-publish-v1");
+    var preference = new WindowsShellPreference(preferenceFile);
+    Check(preference.Read() is null && !Directory.Exists(preferenceRoot), "Read-only preview touches no profile file");
+    preference.Save(WindowsShells.PowerShell);
+    Check(new WindowsShellPreference(preferenceFile).Read() == WindowsShells.PowerShell, "Single opt-out survives restart");
+    preference.Save(WindowsShells.None);
+    Check(new WindowsShellPreference(preferenceFile).Read() == WindowsShells.None, "Disabling both survives restart");
+    Check(Directory.EnumerateFiles(preferenceRoot).Count() == 1, "No leftover staged preferences");
+    File.WriteAllText(preferenceFile, "unexpected");
+    Check(preference.Read() == WindowsShells.None, "Unreadable preferences do not reactivate shells");
+}
+finally
+{
+    if (Directory.Exists(preferenceRoot))
+        Directory.Delete(preferenceRoot, recursive: true);
+}
+Console.WriteLine("Windows shell capabilities, preservation, explicit publish arguments, and persistent opt-outs passed.");

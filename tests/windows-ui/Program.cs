@@ -1,0 +1,202 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Ssmcp.Windows;
+
+// Exercise the real WPF buttons and Process.Start against a fixture executable, never a real relay.
+internal static class Program
+{
+    private const string FixtureRoot = "SSMCP_TEST_UI_FIXTURE_ROOT";
+    private const string Target = "demo@relay.example";
+    private const string NewConfig = "config.toml";
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (string.Equals(Path.GetFileName(Environment.ProcessPath), "ssmcp.exe", StringComparison.OrdinalIgnoreCase))
+            return FakeCli(args);
+
+        var app = new App();
+        app.InitializeComponent();
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var root = Directory.CreateTempSubdirectory("ssmcp-ui-").FullName;
+        var cli = Path.Combine(AppContext.BaseDirectory, "cli");
+        if (Directory.Exists(cli))
+            throw new InvalidOperationException("Test output must not contain a production CLI.");
+        Directory.CreateDirectory(cli);
+        try
+        {
+            var host = Path.Combine(AppContext.BaseDirectory, "UiChecks.exe");
+            File.Copy(host, Path.Combine(cli, "ssmcp.exe"));
+            foreach (var file in new[] { "UiChecks.dll", "UiChecks.deps.json", "UiChecks.runtimeconfig.json", "SSMCP.dll" })
+                File.Copy(Path.Combine(AppContext.BaseDirectory, file), Path.Combine(cli, file));
+
+            var fresh = Path.Combine(root, "fresh-shell-profile");
+            var window = Start(fresh);
+            var cmd = Get<CheckBox>(window, "PublishCmd");
+            var ps = Get<CheckBox>(window, "PublishPowerShell");
+            Check(cmd.IsChecked == true && ps.IsChecked == true, "Clean profile should preselect both supported shells");
+            Check(!Invocations(fresh).Any(Launch), "Opening the window must not begin publishing or logging in");
+
+            Get<ComboBox>(window, "LoginMode").SelectedIndex = 1;
+            Click(Get<Button>(window, "ConnectButton"));
+            Expect(fresh, ["--windows-shell", "cmd", "--windows-shell", "powershell", Target, "--device-code"]);
+            // Allow the completed fixture publication to be removed before launching the next one.
+            WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+            cmd.IsChecked = false;
+            cmd.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Click(Get<Button>(window, "PublishOnlyButton"));
+            Expect(fresh, ["--windows-shell", "powershell", Target, "--device-code"]);
+            WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+            Click(Get<Button>(window, "CheckLaunchButton"));
+            Expect(fresh, ["--check-config"]);
+
+            Click(Get<Button>(window, "BackgroundButton"));
+            Expect(fresh, ["--background"]);
+            WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+            Authorize(window, "RelayLoginButton", "登录中继");
+            Expect(fresh, ["route", "login", Target, "--device-code"]);
+            WaitFor(() => Get<Button>(window, "RelayLoginButton").IsEnabled);
+            Authorize(window, "LoginButton", "保存发布授权");
+            Expect(fresh, ["login", Target, "--device-code"]);
+            WaitFor(() => Get<Button>(window, "RelayLoginButton").IsEnabled);
+            Check(!File.Exists(Path.Combine(fresh, NewConfig)), "UI never changes the CLI's config");
+            window.Close();
+
+            window = Start(fresh);
+            Check(Get<CheckBox>(window, "PublishCmd").IsChecked != true &&
+                  Get<CheckBox>(window, "PublishPowerShell").IsChecked == true, "CMD opt-out must survive a restart");
+            window.Close();
+
+            var existing = Path.Combine(root, "existing-empty-cli-config");
+            Directory.CreateDirectory(existing);
+            File.WriteAllText(Path.Combine(existing, NewConfig), "");
+            window = Start(existing);
+            Check(Get<CheckBox>(window, "PublishCmd").IsChecked != true &&
+                  Get<CheckBox>(window, "PublishPowerShell").IsChecked != true, "An existing profile without mounts must remain opted out");
+            Click(Get<Button>(window, "ConnectButton"));
+            Expect(existing, [Target]);
+            WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+            Check(File.ReadAllText(Path.Combine(existing, NewConfig)) == "", "Preserve the user's explicit config");
+            window.Close();
+
+            var legacy = Path.Combine(root, "legacy-cli");
+            Directory.CreateDirectory(legacy);
+            File.WriteAllText(Path.Combine(legacy, "legacy"), "");
+            window = Start(legacy, oldCli: true);
+            Check(Get<Border>(window, "WindowsShellPanel").Visibility == Visibility.Collapsed,
+                "An old CLI rejecting the leading capability flag must not expose shell options");
+            Click(Get<Button>(window, "ConnectButton"));
+            Expect(legacy, [Target]);
+            WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+            window.Close();
+            Console.WriteLine("WPF clean profile, explicit publisher, saved opt-out, existing profile, old CLI, and route separation passed.");
+            return 0;
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(cli, recursive: true);
+        }
+    }
+
+    private static MainWindow Start(string root, bool oldCli = false)
+    {
+        Directory.CreateDirectory(root);
+        // Discard only this fixture's previous trace, not its saved preference.
+        foreach (var record in Directory.EnumerateFiles(root, "*.call"))
+            File.Delete(record);
+        Environment.SetEnvironmentVariable(FixtureRoot, root);
+        var window = (MainWindow)Activator.CreateInstance(typeof(MainWindow),
+            BindingFlags.Instance | BindingFlags.NonPublic, null, [Path.Combine(root, "shell-choice")], null)!;
+        window.Show();
+        WaitFor(() => Invocations(root).Any(a => a.SequenceEqual(["--windows-shells-capabilities"])));
+        if (!oldCli)
+            WaitFor(() => Get<Border>(window, "WindowsShellPanel").Visibility == Visibility.Visible);
+        Get<ComboBox>(window, "Target").Text = Target;
+        return window;
+    }
+
+    private static bool Launch(string[] args) =>
+        args.Contains(Target) || args.Contains("--background");
+
+    private static void Expect(string root, string[] expected) =>
+        WaitFor(() => Invocations(root).Any(args => args.SequenceEqual(expected)));
+
+    private static string[][] Invocations(string root) =>
+        Directory.GetFiles(root, "*.call").Select(file => JsonSerializer.Deserialize<string[]>(File.ReadAllText(file))!).ToArray();
+
+    private static int FakeCli(string[] arguments)
+    {
+        var root = Environment.GetEnvironmentVariable(FixtureRoot);
+        if (string.IsNullOrEmpty(root))
+            return 2;
+        var record = Path.Combine(root, Guid.NewGuid().ToString("N"));
+        File.WriteAllText(record + ".tmp", JsonSerializer.Serialize(arguments));
+        File.Move(record + ".tmp", record + ".call");
+        var config = Path.Combine(root, NewConfig);
+        string[] args = arguments.Length >= 2 && arguments[0] == "-F" ? arguments[2..] : arguments;
+        if (args.SequenceEqual(["--version"])) Console.WriteLine("ssmcp fixture");
+        else if (args.SequenceEqual(["config", "path"])) Console.WriteLine(config);
+        else if (args.SequenceEqual(["config", "read"])) Console.WriteLine(JsonSerializer.Serialize(
+            File.Exists(config) ? File.ReadAllText(config) : null));
+        else if (args.SequenceEqual(["config", "tree"])) Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            sources = new[] { config }, revision = "fixture", shared = Array.Empty<object>(),
+            hosts = Array.Empty<object>(), resources = Array.Empty<object>(),
+        }));
+        else if (args.SequenceEqual(["auth", "list", "--json"])) Console.WriteLine("[]");
+        else if (args.SequenceEqual(["--windows-shells-capabilities"]))
+        {
+            if (File.Exists(Path.Combine(root, "legacy"))) return 2;
+            Console.WriteLine("""{"cmd":true,"powershell":true}""");
+        }
+        return 0;
+    }
+
+    private static void Authorize(MainWindow owner, string buttonName, string title)
+    {
+        owner.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            var dialog = Application.Current.Windows.OfType<Window>().Single(w => w.Title == title);
+            Click(Children<Button>(dialog).Single(b => Equals(b.Content, "登录")));
+        }));
+        Click(Get<Button>(owner, buttonName));
+    }
+
+    private static IEnumerable<T> Children<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found) yield return found;
+            foreach (var descendant in Children<T>(child)) yield return descendant;
+        }
+    }
+
+    private static T Get<T>(Window window, string name) => (T)window.FindName(name);
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    private static void WaitFor(Func<bool> condition)
+    {
+        var timer = Stopwatch.StartNew();
+        do
+        {
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            if (condition()) return;
+            Thread.Sleep(15);
+        } while (timer.Elapsed < TimeSpan.FromSeconds(15));
+        throw new TimeoutException("WPF fixture did not reach the expected state.");
+    }
+
+    private static void Check(bool value, string message)
+    {
+        if (!value) throw new InvalidOperationException(message);
+    }
+}

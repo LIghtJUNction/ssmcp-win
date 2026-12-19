@@ -5,3 +5,5 @@
 
 /tests/bin/
 /tests/obj/
+/tests/windows-ui/bin/
+/tests/windows-ui/obj/

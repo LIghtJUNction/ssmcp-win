@@ -65,7 +65,8 @@ public partial class MainWindow
         bool simple = !live && OptionsPanel.Visibility != Visibility.Visible &&
             AuthorizationBanner.Visibility != Visibility.Visible &&
             (activity.Count == 0 || Activity.Visibility != Visibility.Visible);
-        int reserved = (activity.Count > 0 ? 52 : 0) + (show && ResetButton.Visibility == Visibility.Visible ? 36 : 0);
+        int reserved = (activity.Count > 0 ? 52 : 0) + (show && ResetButton.Visibility == Visibility.Visible ? 36 : 0)
+            + (show && WindowsShellPanel?.Visibility == Visibility.Visible ? 88 : 0);
         Launcher.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         Mark.Visibility = simple ? Visibility.Visible : Visibility.Collapsed;
         Launcher.MaxWidth = simple ? 536 : 744;

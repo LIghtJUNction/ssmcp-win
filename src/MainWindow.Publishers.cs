@@ -16,6 +16,12 @@ public partial class MainWindow
     {
         if (e.Key != System.Windows.Input.Key.Enter || Target.IsDropDownOpen) return;
         e.Handled = true;
+        // Enter in the address field alone must not start an opted-in shell publication.
+        if (ReviewedShells() != WindowsShells.None)
+        {
+            ConnectButton.Focus();
+            return;
+        }
         StartPublisher(sender, e);
     }
 
@@ -49,7 +55,7 @@ public partial class MainWindow
             .Where(part => part.Length > 0));
         ResetButton.Visibility = LaunchSummary.Text.Length > 0
             ? Visibility.Visible : Visibility.Collapsed;
-        ArrangeStage();
+        UpdateShellChoices();
     }
 
     private void UpdateTargets()
@@ -100,7 +106,8 @@ public partial class MainWindow
             var mode = LoginAuthorization.Mode(LoginMode.SelectedIndex);
             var identity = launch.Input is null
                 ? hosts.FirstOrDefault(host => host.Preferred == target)?.Target ?? target : target;
-            StartJob(new(target, LoginAuthorization.Publish(launch.Flags, target, mode), launch.File, false, identity, launch.Input));
+            var args = WindowsShellPublication.Foreground(launch, target, mode, ReviewedShells(), supportedShells);
+            StartJob(new(target, args, launch.File, false, identity, launch.Input));
         }
         catch (Exception error) { Notify(error.Message, true); }
     }

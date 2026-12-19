@@ -88,7 +88,7 @@
                                     </Grid.ColumnDefinitions>
                                     <ComboBox x:Name="Target" IsEditable="True" IsTextSearchEnabled="False" FontSize="19"
                                               FontFamily="{StaticResource CodeFont}" Background="Transparent" BorderThickness="0"
-                                              AutomationProperties.Name="发布目标" ToolTip="输入 user@host 或选择别名，按 Enter 发布" KeyDown="TargetKey"/>
+                                              AutomationProperties.Name="发布目标" ToolTip="输入 user@host 或选择别名" KeyDown="TargetKey"/>
                                     <TextBlock Text="user@host" IsHitTestVisible="False" FontSize="{Binding FontSize, ElementName=Target}"
                                                FontFamily="{StaticResource CodeFont}" VerticalAlignment="Center" Foreground="#92999C" Margin="13,0,38,0">
                                         <TextBlock.Style>
@@ -109,10 +109,24 @@
                                     </Button>
                                     <Button x:Name="ConnectButton" Grid.Column="2" Style="{StaticResource Circle}" Width="44" Height="44"
                                             Margin="8,0,0,0" Background="{StaticResource Text}" Foreground="{StaticResource Canvas}"
-                                            Click="StartPublisher" AutomationProperties.Name="发布" ToolTip="发布  Enter">
+                                            Click="StartPublisher" AutomationProperties.Name="开始发布" ToolTip="开始发布">
                                         <Path Style="{StaticResource Glyph}" StrokeThickness="1.8" Margin="0" Data="M3 10 H17 M11 4 L17 10 11 16"/>
                                     </Button>
                                 </Grid>
+                            </Border>
+                            <Border x:Name="WindowsShellPanel" Visibility="Collapsed" Margin="0,12,0,0"
+                                    Padding="12,10" CornerRadius="12" BorderBrush="{StaticResource Stroke}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="本次发布的 Windows 命令" Foreground="{StaticResource Text}" FontWeight="SemiBold"/>
+                                    <WrapPanel Margin="0,4,0,5">
+                                        <CheckBox x:Name="PublishCmd" Content="CMD" Margin="0,2,18,2"
+                                                  Foreground="{StaticResource Text}" ToolTip="/windows/cmd" Click="ChangeShellChoices"/>
+                                        <CheckBox x:Name="PublishPowerShell" Content="PowerShell" Margin="0,2,0,2"
+                                                  Foreground="{StaticResource Text}" ToolTip="/windows/powershell" Click="ChangeShellChoices"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="仅在新发布时共享给所选中继上的本人账号，以当前 Windows 用户身份执行。可取消勾选；已发布的线路请先停止。"
+                                               Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                </StackPanel>
                             </Border>
                             <Grid Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions>
@@ -122,9 +136,9 @@
                                 </Grid.ColumnDefinitions>
                                 <Border Background="#101114" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="12">
                                     <StackPanel>
-                                        <Button Content="仅作为被控" Style="{StaticResource Action}" Click="PublishOnly"
-                                                HorizontalAlignment="Left" AutomationProperties.HelpText="发布本机已配置的资源"/>
-                                        <TextBlock Text="只发布已配置挂载，不登录中继访问其他设备。" Margin="0,6,0,0"
+                                        <Button x:Name="PublishOnlyButton" Content="仅作为被控 · 开始发布" Style="{StaticResource Action}" Click="PublishOnly"
+                                                HorizontalAlignment="Left" AutomationProperties.HelpText="发布本机已配置挂载和所选 Windows 命令"/>
+                                        <TextBlock Text="发布本机已配置挂载和勾选的命令，不访问其他设备。" Margin="0,6,0,0"
                                                    Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>

@@ -581,7 +581,7 @@ internal sealed record ResourceRow(string Path, string Type, string Source, bool
                 return null;
             // For registered MCP resources, use their logical name rather than
             // exposing the URL, executable, or personal headers as a file path.
-            if (Registered != false && Type is "http" or "stdio" or "network")
+            if (Registered != false && Type is "http" or "stdio")
                 return $"resource:{Path}";
             // config tree's local file/folder rows are derived from configured
             // filesystem mounts, not registered resource names. Reuse the source

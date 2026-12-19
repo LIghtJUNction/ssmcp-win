@@ -500,6 +500,7 @@ internal static class Program
              {"path":"/mcp/local-tool","transport":"stdio","kind":"directory","source":"C:/tools/synthetic.exe","registered":true},
              {"path":"/local/readme","kind":"file","source":"../Files/read me.txt","registered":false},
              {"path":"/local/notes","kind":"directory","source":"C:/Fixture Directory","registered":false},
+             {"path":"/network","kind":"directory","transport":"network","source":"","registered":true},
              {"path":"/unknown","kind":"unsupported","source":"should-not-appear","registered":false}]
             """);
         var window = Start(fixture);

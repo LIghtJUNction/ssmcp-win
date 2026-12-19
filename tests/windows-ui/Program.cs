@@ -178,8 +178,9 @@ internal static class Program
         var update = Get<Button>(window, "UpdatesButton");
         Check(Hit(window, header, new Point(header.ActualWidth / 2, 29)) == 2,
             "Blank header is native HTCAPTION for dragging and double-clicking");
-        Check(Hit(window, maximize, new Point(maximize.ActualWidth / 2, maximize.ActualHeight / 2)) == 9,
-            "Maximize is native HTMAXBUTTON, which Windows uses for Snap Layouts");
+        int nativeMaximize = Hit(window, maximize, new Point(maximize.ActualWidth / 2, maximize.ActualHeight / 2));
+        Check(nativeMaximize == 9,
+            $"Maximize is native HTMAXBUTTON, which Windows uses for Snap Layouts (was {nativeMaximize})");
         Check(Hit(window, menu, new Point(menu.ActualWidth / 2, menu.ActualHeight / 2)) == 1 &&
             Hit(window, update, new Point(update.ActualWidth / 2, update.ActualHeight / 2)) == 1,
             "Logo menu and updater are interactive, not drag targets");

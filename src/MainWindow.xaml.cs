@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private string? originalToml;
     private string editorBaseline = "";
     private string? revision;
+    private bool supportsAtomicResourceMount;
     private bool editorReady;
     private bool busy;
     private bool closing;
@@ -310,6 +311,7 @@ public partial class MainWindow : Window
     private void ClearTree()
     {
         revision = null;
+        supportsAtomicResourceMount = false;
         hosts.Clear();
         Target.ItemsSource = null;
         MountGrid.ItemsSource = null;
@@ -322,6 +324,10 @@ public partial class MainWindow : Window
     {
         var tree = (await ConfigCommand(["config", "tree"])).Json();
         revision = tree.Text("revision");
+        supportsAtomicResourceMount = tree.TryGetProperty("capabilities", out var capabilities)
+            && capabilities.ValueKind == JsonValueKind.Object
+            && capabilities.TryGetProperty("atomic_resource_mount", out var atomic)
+            && atomic.ValueKind == JsonValueKind.True;
         var text = Target.Text;
         hosts.Clear();
         var mounts = new List<MountRow>();
@@ -341,7 +347,8 @@ public partial class MainWindow : Window
             row.Text("path") ?? "",
             row.Text("transport") ?? row.Text("kind") ?? "",
             row.Text("source") ?? "",
-            row.TryGetProperty("registered", out var registered) ? registered.ValueKind == JsonValueKind.True : null)).ToArray();
+            row.TryGetProperty("registered", out var registered) ? registered.ValueKind == JsonValueKind.True : null,
+            row.TryGetProperty("mount_source", out var mountSource) ? (true, mountSource.ValueKind == JsonValueKind.String ? mountSource.GetString() : null) : default)).ToArray();
         FilterResources(this, null);
         ConfigSources.Text = string.Join(Environment.NewLine, tree.Rows("sources").Select(row => row.GetString()));
         freshDefaultShellProfile = WindowsShellPublication.IsFreshDefault(
@@ -513,20 +520,64 @@ public partial class MainWindow : Window
         => await Perform(async () =>
         {
             CanEditTree();
-            var dialog = new FormDialog(this, "添加 MCP 资源", "发布此资源前，请按需要将它添加到挂载。");
+            var dialog = new FormDialog(this, "添加 MCP 资源", supportsAtomicResourceMount
+                ? "可同时保存本地挂载。保存不会启动发布；如果另一个进程正在监视此配置，请先停止它。"
+                : "此版本的 CLI 只支持先添加资源，再单独添加挂载。", "继续");
             var path = dialog.TextField("资源名称", "/");
             var transport = dialog.Choices("传输方式", new[] { "HTTP", "stdio" });
             var source = dialog.TextField("服务器 URL 或可执行文件", picker: "file");
             var args = dialog.TextField("stdio 参数（每行一个）", multiline: true);
-            if (dialog.ShowDialog() != true) return;
-            await WriteTree("resource", new
+            CheckBox? includeMount = null;
+            TextBox? mountPath = null;
+            ComboBox? mountScope = null, mountPermission = null;
+            if (supportsAtomicResourceMount)
             {
-                revision,
-                path = path.Text.Trim(),
-                transport = transport.SelectedIndex == 0 ? "http" : "stdio",
-                source = source.Text,
-                args = transport.SelectedIndex == 0 ? [] : Arguments(args.Text),
-            });
+                includeMount = dialog.Check("同时添加挂载");
+                includeMount.IsChecked = true;
+                mountPath = dialog.TextField("挂载路径（留空使用资源名称）");
+                var scopes = new[] { "所有目标" }.Concat(hosts.Select(host => host.Target)).ToArray();
+                var selected = hosts.FirstOrDefault(host => host.Preferred == Target.Text.Trim())?.Target;
+                mountScope = dialog.Choices("挂载范围（请选择）", scopes,
+                    selected is null ? -1 : Array.IndexOf(scopes, selected));
+                mountPermission = dialog.Choices("挂载权限", new[] { "仅读取（0400）", "允许调用工具（0500）" });
+                void SetFields() => mountPath.IsEnabled = mountScope.IsEnabled = mountPermission.IsEnabled = includeMount.IsChecked == true;
+                includeMount.Checked += (_, _) => SetFields();
+                includeMount.Unchecked += (_, _) => SetFields();
+            }
+            if (dialog.ShowDialog() != true) return;
+            var resource = path.Text.Trim();
+            var mechanism = transport.SelectedIndex == 0 ? "http" : "stdio";
+            var request = new Dictionary<string, object?>
+            {
+                ["revision"] = revision,
+                ["path"] = resource,
+                ["transport"] = mechanism,
+                ["source"] = source.Text,
+                ["args"] = mechanism == "http" ? Array.Empty<string>() : Arguments(args.Text),
+            };
+            if (includeMount?.IsChecked == true)
+            {
+                if (publishers.Count > 0)
+                    throw new InvalidOperationException("请先停止正在发布的线路，再添加挂载。正在发布的进程会监视并重载配置。");
+                if (mountScope!.SelectedIndex < 0)
+                    throw new InvalidOperationException("请选择挂载范围，不会默认发布给所有目标。");
+                var destination = string.IsNullOrWhiteSpace(mountPath!.Text) ? resource : mountPath.Text.Trim();
+                var scopedHost = mountScope.SelectedIndex > 0 ? (string)mountScope.SelectedItem : null;
+                bool allowTools = mountPermission!.SelectedIndex == 1;
+                var mode = allowTools ? "0500" : "0400";
+                var activity = mechanism == "stdio"
+                    ? "再次发布后，访问该资源可能启动指定的本地程序。"
+                    : "再次发布后，访问该资源可能连接指定的 MCP 服务。";
+                var permission = allowTools ? "允许调用工具" : "仅读取";
+                if (!Confirm("确认资源与挂载",
+                    $"{resource} → {destination}\n范围：{scopedHost ?? "所有目标"}；权限：{permission}（{mode}）。\n{activity}\n请确认其他监视此配置的发布进程也已停止。保存后需要手动发布。",
+                    "确认保存（不发布）"))
+                    return;
+                if (publishers.Count > 0)
+                    throw new InvalidOperationException("发布线路仍在运行；请停止后再保存挂载。");
+                request["mount"] = new { path = destination, host = scopedHost, mode };
+            }
+            await WriteTree("resource", request);
         });
 
     private async Task WriteTree(string action, object request)
@@ -570,13 +621,14 @@ internal sealed record MountRow(string Path, string Key, string Source, string M
 {
     public string Scope => Host ?? "所有目标";
 }
-internal sealed record ResourceRow(string Path, string Type, string Source, bool? Registered)
+internal sealed record ResourceRow(string Path, string Type, string Source, bool? Registered, (bool Present, string? Value) BackendMount)
 {
     public string Display => $"{Path}  ·  {Type}";
     public string? MountSource
     {
         get
         {
+            if (BackendMount.Present) return BackendMount.Value;
             if (Path.Length < 2 || !Path.StartsWith('/') || Path.Any(char.IsControl))
                 return null;
             // For registered MCP resources, use their logical name rather than

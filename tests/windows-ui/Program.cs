@@ -158,6 +158,7 @@ internal static class Program
             window.Close();
             CheckMissingDefaultConfig(root);
             CheckLocalResourceMountPicker(root);
+            CheckAtomicResourceAndMount(root);
             CheckAuthorizationLifecycle(root);
             CheckPublishLifecycle(root);
             Console.WriteLine("WPF clean profile, explicit publisher, saved opt-out, existing profile, old CLI, and route separation passed.");
@@ -579,6 +580,79 @@ internal static class Program
         finally { window.Close(); }
     }
 
+    private static void CheckAtomicResourceAndMount(string root)
+    {
+        var fixture = Path.Combine(root, "atomic-resource");
+        Directory.CreateDirectory(fixture);
+        File.WriteAllText(Path.Combine(fixture, "atomic-resource-supported"), "");
+        var window = Start(fixture);
+        try
+        {
+            var item = Get<Button>(window, "MenuButton").ContextMenu.Items.OfType<MenuItem>()
+                .Single(candidate => Equals(candidate.Tag, "Resources"));
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var add = Children<Button>(window).Single(button => Equals(button.Content, "添加资源"));
+            Exception? error = null;
+            var outgoing = Path.Combine(fixture, "fixture.resource");
+            bool reviewSeen = false;
+            window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<Window>().Single(w => w.Title == "添加 MCP 资源");
+                try
+                {
+                    string Name(DependencyObject control) => System.Windows.Automation.AutomationProperties.GetName(control);
+                    var choice = Children<CheckBox>(dialog).Single(c => Equals(c.Content, "同时添加挂载"));
+                    var scope = Children<ComboBox>(dialog).Single(c => Name(c) == "挂载范围（请选择）");
+                    var mode = Children<ComboBox>(dialog).Single(c => Name(c) == "挂载权限");
+                    Check(choice.IsChecked == true && scope.SelectedIndex == -1 && mode.SelectedIndex == 0,
+                        "Default to adding a read-only mount but do not silently choose all targets.");
+                    Check(!File.Exists(outgoing), "Opening resource dialog must not write config.");
+                    choice.IsChecked = false;
+                    Check(!scope.IsEnabled && !mode.IsEnabled, "Opt-out disables the mount editor.");
+                    choice.IsChecked = true;
+                    scope.SelectedIndex = 0;
+                    Children<TextBox>(dialog).Single(t => Name(t) == "资源名称").Text = "/clock";
+                    Children<TextBox>(dialog).Single(t => Name(t) == "服务器 URL 或可执行文件").Text =
+                        "http://127.0.0.1:19777/mcp";
+                    window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                    {
+                        var review = Application.Current.Windows.OfType<Window>().Single(w => w.Title == "确认资源与挂载");
+                        try
+                        {
+                            Check(!File.Exists(outgoing), "Must review scope/read-only and external watcher warning before writing.");
+                            Check(Children<TextBlock>(review).Any(t => t.Text.Contains("0400") &&
+                                t.Text.Contains("所有目标") && t.Text.Contains("手动发布")),
+                                "Final confirmation names scope, permissions and manual publish.");
+                            reviewSeen = true;
+                            Click(Children<Button>(review).Single(b => Equals(b.Content, "确认保存（不发布）")));
+                        }
+                        catch (Exception failure) { error = failure; }
+                        finally { if (review.IsVisible) review.Close(); }
+                    }));
+                    Click(Children<Button>(dialog).Single(b => Equals(b.Content, "继续")));
+                }
+                catch (Exception failure) { error = failure; }
+                finally { if (dialog.IsVisible) dialog.Close(); }
+            }));
+            Click(add);
+            if (error is not null) throw new InvalidOperationException("Atomic mount review verification failed", error);
+            WaitFor(() => File.Exists(outgoing));
+            using var saved = JsonDocument.Parse(File.ReadAllText(outgoing));
+            var payload = saved.RootElement;
+            var mount = payload.GetProperty("mount");
+            Check(reviewSeen && payload.GetProperty("path").GetString() == "/clock" &&
+                mount.GetProperty("path").GetString() == "/clock" &&
+                mount.GetProperty("mode").GetString() == "0400" &&
+                mount.GetProperty("host").ValueKind == JsonValueKind.Null,
+                "One registered-resource request carries both exact, reviewed records.");
+            Check(Invocations(fixture).Count(args => args.SequenceEqual(["config","resource"])) == 1 &&
+                !Invocations(fixture).Any(args => args.SequenceEqual(["config","mount"]) || Launch(args)),
+                "No second config command and no publication.");
+            Console.WriteLine("The capability-gated resource+mount option required scope review and sent one read-only config transaction.");
+        }
+        finally { window.Close(); }
+    }
+
     private static bool Launch(string[] args) =>
         args.Contains(Target) || args.Contains("--background");
 
@@ -625,10 +699,17 @@ internal static class Program
             File.WriteAllText(Path.Combine(root, "fixture.mount.tmp"), body);
             File.Move(Path.Combine(root, "fixture.mount.tmp"), Path.Combine(root, "fixture.mount"));
         }
+        else if (args.SequenceEqual(["config", "resource"]))
+        {
+            File.WriteAllText(Path.Combine(root, "fixture.resource.tmp"), Console.ReadLine()!);
+            File.Move(Path.Combine(root, "fixture.resource.tmp"), Path.Combine(root, "fixture.resource"));
+        }
         else if (args.SequenceEqual(["config", "tree"])) Console.WriteLine(JsonSerializer.Serialize(new
         {
             sources = new[] { Path.GetDirectoryName(config) + "/" + Path.GetFileName(config) }, revision = "fixture", shared = Array.Empty<object>(),
-            hosts = Array.Empty<object>(), resources = File.Exists(Path.Combine(root, "resources.json"))
+            hosts = Array.Empty<object>(),
+            capabilities = new { atomic_resource_mount = File.Exists(Path.Combine(root, "atomic-resource-supported")) },
+            resources = File.Exists(Path.Combine(root, "resources.json"))
                 ? JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(root, "resources.json")))
                 : JsonSerializer.SerializeToElement(Array.Empty<object>()),
         }));

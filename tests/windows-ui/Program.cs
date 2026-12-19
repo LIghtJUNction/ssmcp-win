@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Shell;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -62,6 +65,7 @@ internal static class Program
             var fresh = Path.Combine(root, "fresh-shell-profile");
             var window = Start(fresh);
             CheckAndroidDesign(window);
+            CheckUnifiedHeader(window);
             CheckUpdatePreview(window);
             var cmd = Get<CheckBox>(window, "PublishCmd");
             var ps = Get<CheckBox>(window, "PublishPowerShell");
@@ -150,6 +154,65 @@ internal static class Program
             Directory.Delete(root, recursive: true);
             Directory.Delete(cli, recursive: true);
         }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW", ExactSpelling = true)]
+    private static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    private static int Hit(MainWindow window, UIElement visual, Point point)
+    {
+        Point screen = visual.PointToScreen(point);
+        int x = (int)Math.Round(screen.X), y = (int)Math.Round(screen.Y);
+        int location = (x & 0xffff) | ((y & 0xffff) << 16);
+        return SendMessage(new WindowInteropHelper(window).Handle, 0x0084, IntPtr.Zero, new IntPtr(location)).ToInt32();
+    }
+
+    private static void CheckUnifiedHeader(MainWindow window)
+    {
+        var chrome = WindowChrome.GetWindowChrome(window);
+        Check(chrome is { CaptionHeight: > 0, UseAeroCaptionButtons: false } &&
+            chrome.GlassFrameThickness == new Thickness(0), "Only the WPF header should be visible");
+        var header = Get<Grid>(window, "WindowHeader");
+        var maximize = Get<Button>(window, "MaximizeCaptionButton");
+        var menu = Get<Button>(window, "MenuButton");
+        var update = Get<Button>(window, "UpdatesButton");
+        Check(Hit(window, header, new Point(header.ActualWidth / 2, 29)) == 2,
+            "Blank header is native HTCAPTION for dragging and double-clicking");
+        Check(Hit(window, maximize, new Point(maximize.ActualWidth / 2, maximize.ActualHeight / 2)) == 9,
+            "Maximize is native HTMAXBUTTON, which Windows uses for Snap Layouts");
+        Check(Hit(window, menu, new Point(menu.ActualWidth / 2, menu.ActualHeight / 2)) == 1 &&
+            Hit(window, update, new Point(update.ActualWidth / 2, update.ActualHeight / 2)) == 1,
+            "Logo menu and updater are interactive, not drag targets");
+        Click(maximize);
+        WaitFor(() => window.WindowState == WindowState.Maximized);
+        Check(System.Windows.Automation.AutomationProperties.GetName(maximize) == "还原窗口",
+            "Expose maximize state as a restore action to accessibility clients");
+        Click(maximize);
+        WaitFor(() => window.WindowState == WindowState.Normal);
+
+        Click(menu);
+        WaitFor(() => Get<StackPanel>(window, "Navigation").IsVisible);
+        var root = Get<Grid>(window, "Root");
+        var screenshot = Environment.GetEnvironmentVariable("SSMCP_WINDOWS_HEADER_PREVIEW");
+        if (!string.IsNullOrWhiteSpace(screenshot))
+        {
+            var bounds = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
+            var visual = new DrawingVisual();
+            using (var draw = visual.RenderOpen())
+            {
+                draw.DrawRectangle(window.Background, null, bounds);
+                draw.DrawRectangle(new VisualBrush(root), null, bounds);
+            }
+            var image = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                (int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height), 96, 96, PixelFormats.Pbgra32);
+            image.Render(visual);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using var file = File.Create(screenshot);
+            png.Save(file);
+        }
+        Click(menu);
+        Console.WriteLine("Native single-header hit testing, accessible maximize/restore, and actual WPF window render passed.");
     }
 
     private static void CheckUpdatePreview(MainWindow window)

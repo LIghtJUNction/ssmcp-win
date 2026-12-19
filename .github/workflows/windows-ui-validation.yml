@@ -1,0 +1,35 @@
+name: Windows UI validation
+on:
+  push:
+    branches: [main, verify/windows-gui-lifecycle-20261219]
+    paths:
+      - src/**
+      - tests/**
+      - .github/workflows/windows-ui-validation.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - src/**
+      - tests/**
+      - .github/workflows/windows-ui-validation.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-ui:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify updater, relay feedback, and cancellation
+        shell: pwsh
+        run: |
+          dotnet run --project tests/Checks.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tests/windows-ui/UiChecks.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -142,6 +142,8 @@ internal static class Program
             Expect(legacy, [Target]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             window.Close();
+            CheckAuthorizationLifecycle(root);
+            CheckPublishLifecycle(root);
             Console.WriteLine("WPF clean profile, explicit publisher, saved opt-out, existing profile, old CLI, and route separation passed.");
             return 0;
         }
@@ -150,6 +152,106 @@ internal static class Program
             Directory.Delete(root, recursive: true);
             Directory.Delete(cli, recursive: true);
         }
+    }
+
+    private static bool Exited(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.HasExited;
+        }
+        catch (ArgumentException) { return true; }
+    }
+
+    private static int ActiveFixturePid(string fixture)
+    {
+        var file = Path.Combine(fixture, "fixture.pid");
+        int pid = 0;
+        WaitFor(() => File.Exists(file) && int.TryParse(File.ReadAllText(file), out pid));
+        Check(!Exited(pid), "Fixture child must really remain active during the busy assertion");
+        return pid;
+    }
+
+    private static void CheckAuthorizationLifecycle(string root)
+    {
+        using var oauth = new LocalOauthFixture();
+        foreach (var (buttonName, title, scope) in new[] {
+            ("RelayLoginButton", "登录中继", "中继访问授权"),
+            ("LoginButton", "保存发布授权", "发布授权")
+        })
+        {
+            var fixture = Path.Combine(root, buttonName + "-lifecycle");
+            Directory.CreateDirectory(fixture);
+            File.WriteAllText(Path.Combine(fixture, "fixture.oauth"), oauth.Endpoint);
+            var window = Start(fixture);
+            try
+            {
+                var cancel = Get<Button>(window, "CancelLoginButton");
+                var toggle = Get<Button>(window, "RelayLoginButton");
+                for (int round = 0; round < 2; round++)
+                {
+                    File.Delete(Path.Combine(fixture, "fixture.pid"));
+                    Authorize(window, buttonName, title);
+                    WaitFor(() => cancel.IsVisible && !toggle.IsEnabled &&
+                        Get<TextBlock>(window, "AuthorizationTitle").Text.Contains("FIXTURE-CODE", StringComparison.Ordinal));
+                    int pid = ActiveFixturePid(fixture);
+                    Check(!Get<TextBox>(window, "Activity").Text.Contains("FIXTURE-CODE", StringComparison.Ordinal),
+                        "Device-code events belong in authorization UI, not diagnostic logs");
+                    if (round == 0)
+                        Click(cancel);
+                    else
+                        File.WriteAllText(Path.Combine(fixture, "fixture.complete"), "");
+                    WaitFor(() => Exited(pid) && toggle.IsEnabled && !cancel.IsVisible &&
+                        !Get<Border>(window, "AuthorizationBanner").IsVisible);
+                    var notice = Get<TextBlock>(window, "NoticeText").Text;
+                    Check(round == 0 ? !notice.Contains("已保存", StringComparison.Ordinal)
+                        : notice.Contains("已保存" + scope, StringComparison.Ordinal),
+                        "Only a completed login may claim it saved authorization");
+                }
+            }
+            finally { window.Close(); }
+        }
+        Check(oauth.Requests == 4, "Both GUI login entry points must exercise the mock OAuth endpoint");
+        Console.WriteLine("Both Windows login entry points reported busy, canceled owned processes, and reported successful exits.");
+    }
+
+    private static void CheckPublishLifecycle(string root)
+    {
+        foreach (var entry in new[] { "ConnectButton", "PublishOnlyButton" })
+        {
+            var fixture = Path.Combine(root, entry + "-lifecycle");
+            Directory.CreateDirectory(fixture);
+            File.WriteAllText(Path.Combine(fixture, "fixture.publish"), "");
+            var window = Start(fixture);
+            try
+            {
+                var grid = Get<ListBox>(window, "PublisherGrid");
+                for (int round = 0; round < 2; round++)
+                {
+                    File.Delete(Path.Combine(fixture, "fixture.pid"));
+                    Click(Get<Button>(window, entry));
+                    WaitFor(() => grid.Items.Count == 1);
+                    int pid = ActiveFixturePid(fixture);
+                    Check(Get<TextBox>(window, "Activity").Text.Contains("正在连接", StringComparison.Ordinal),
+                        "Foreground publication shows connecting feedback while the process is alive");
+                    if (round == 0)
+                    {
+                        grid.SelectedIndex = 0;
+                        var stop = Get<Button>(window, "StopRoute");
+                        WaitFor(() => stop.IsVisible);
+                        Click(stop);
+                    }
+                    else
+                        File.WriteAllText(Path.Combine(fixture, "fixture.complete"), "");
+                    WaitFor(() => Exited(pid) && grid.Items.Count == 0);
+                    Check(Get<TextBox>(window, "Activity").Text.Contains(round == 0 ? "已停止" : "进程已退出（0）",
+                        StringComparison.Ordinal), "Show intentional stop or process exit separately");
+                }
+            }
+            finally { window.Close(); }
+        }
+        Console.WriteLine("Both Windows publication entry points reported progress and recovered on owned-child stop or exit.");
     }
 
     private static void CheckUpdatePreview(MainWindow window)
@@ -277,6 +379,18 @@ internal static class Program
             if (File.Exists(Path.Combine(root, "legacy"))) return 2;
             Console.WriteLine("""{"cmd":true,"powershell":true}""");
         }
+        var authFixture = Path.Combine(root, "fixture.oauth");
+        bool login = args.FirstOrDefault() == "login" || args.Take(2).SequenceEqual(["route", "login"]);
+        if (login && File.Exists(authFixture))
+        {
+            using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            var prompt = client.GetStringAsync(File.ReadAllText(authFixture)).GetAwaiter().GetResult();
+            Console.Error.WriteLine("ssmcp-event-v1 " + prompt);
+            Console.Error.Flush();
+            return WaitForFixtureExit(root);
+        }
+        if (args.Contains("--windows-shell") && File.Exists(Path.Combine(root, "fixture.publish")))
+            return WaitForFixtureExit(root);
         if (args.Contains("--windows-shell") && File.Exists(Path.Combine(root, "reject-owner-shell")))
         {
             Console.Error.WriteLine("ssmcp-event-v1 {\"device_code\":\"DO-NOT-LOG-DEVICE-CODE\"");
@@ -284,6 +398,18 @@ internal static class Program
             return 1;
         }
         return 0;
+    }
+
+    private static int WaitForFixtureExit(string root)
+    {
+        File.WriteAllText(Path.Combine(root, "fixture.pid"), Environment.ProcessId.ToString());
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(20))
+        {
+            if (File.Exists(Path.Combine(root, "fixture.complete"))) return 0;
+            Thread.Sleep(25);
+        }
+        return 2;
     }
 
     private static void Authorize(MainWindow owner, string buttonName, string title)

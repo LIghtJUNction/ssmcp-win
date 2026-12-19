@@ -198,7 +198,9 @@ internal static class Program
                 for (int round = 0; round < 2; round++)
                 {
                     File.Delete(Path.Combine(fixture, "fixture.pid"));
+                    Console.WriteLine($"Checking {buttonName} round {round + 1}: open dialog.");
                     Authorize(window, buttonName, title);
+                    Console.WriteLine($"Checking {buttonName} round {round + 1}: wait for the authorization event.");
                     WaitFor(() => cancel.IsVisible && !toggle.IsEnabled &&
                         (relay ? Get<TextBlock>(window, "AuthorizationTitle").Text == "等待浏览器授权"
                             : Get<TextBlock>(window, "AuthorizationTitle").Text.Contains("FIXTURE-CODE", StringComparison.Ordinal)));
@@ -217,7 +219,14 @@ internal static class Program
                         "Only a completed login may claim it saved authorization");
                 }
             }
-            finally { window.Close(); }
+            finally
+            {
+                File.WriteAllText(Path.Combine(fixture, "fixture.complete"), "");
+                var cancel = Get<Button>(window, "CancelLoginButton");
+                if (cancel.IsVisible) Click(cancel);
+                WaitFor(() => Get<Button>(window, "RelayLoginButton").IsEnabled);
+                window.Close();
+            }
         }
         Check(oauth.BrowserRequests == 2 && oauth.DeviceRequests == 2,
             "Relay uses browser OAuth and publish can independently use a device code");
@@ -238,6 +247,7 @@ internal static class Program
                 for (int round = 0; round < 2; round++)
                 {
                     File.Delete(Path.Combine(fixture, "fixture.pid"));
+                    Console.WriteLine($"Checking {entry} round {round + 1}: start publication.");
                     Click(Get<Button>(window, entry));
                     WaitFor(() => grid.Items.Count == 1);
                     int pid = ActiveFixturePid(fixture);
@@ -257,7 +267,12 @@ internal static class Program
                         StringComparison.Ordinal), "Show intentional stop or process exit separately");
                 }
             }
-            finally { window.Close(); }
+            finally
+            {
+                File.WriteAllText(Path.Combine(fixture, "fixture.complete"), "");
+                WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+                window.Close();
+            }
         }
         Console.WriteLine("Both Windows publication entry points reported progress and recovered on owned-child stop or exit.");
     }

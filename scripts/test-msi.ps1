@@ -3,12 +3,16 @@ param (
     [Parameter(Mandatory=$true)] [string] $PreviousMsi,
     [Parameter(Mandatory=$true)] [string] $Payload,
     [Parameter(Mandatory=$true)] [guid] $ProductCode,
-    [Parameter(Mandatory=$true)] [guid] $PreviousProductCode
+    [Parameter(Mandatory=$true)] [guid] $PreviousProductCode,
+    [Parameter(Mandatory=$true)] [string] $PeerMsi,
+    [Parameter(Mandatory=$true)] [guid] $PeerProductCode,
+    [Parameter(Mandatory=$true)] [ValidateSet('full','light')] [string] $Flavor
 )
 $ErrorActionPreference = 'Stop'
 $Msi = (Resolve-Path $Msi).Path
 $PreviousMsi = (Resolve-Path $PreviousMsi).Path
 $Payload = (Resolve-Path $Payload).Path
+$PeerMsi = (Resolve-Path $PeerMsi).Path
 $install = Join-Path $env:LOCALAPPDATA 'SSMCP Desktop'
 $shortcutPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'SSMCP.lnk'
 $stateDir = Join-Path $env:LOCALAPPDATA 'ssmcp'
@@ -29,6 +33,7 @@ function Invoke-Installer([string] $Action, [string] $Path, [string] $Stage, [in
 
 # Windows Installer records managed and unmanaged per-user products in
 # different registry locations; query the supported product APIs instead.
+if (-not ('SsmcpMsi' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -52,6 +57,7 @@ public static class SsmcpMsi
     }
 }
 '@
+}
 
 function Assert-Registration([guid] $Expected, [guid] $Absent) {
     $current = [SsmcpMsi]::State($Expected, 2) # MSIINSTALLCONTEXT_USERUNMANAGED
@@ -91,6 +97,15 @@ try {
     $shell = New-Object -ComObject WScript.Shell
     if (!(Test-Path $shortcutPath) -or $shell.CreateShortcut($shortcutPath).TargetPath -ne (Join-Path $install 'SSMCP.exe')) {
         throw 'Start menu shortcut missing or targeting the wrong file'
+    }
+    $marker = 'HKCU:\Software\LIghtJUNction\SSMCP Desktop\Installer'
+    if ((Get-ItemPropertyValue -LiteralPath $marker -Name PackageFlavor) -ne $Flavor) {
+        throw 'Missing or wrong package flavor marker'
+    }
+    Invoke-Installer '/i' $PeerMsi 'reject-peer-same-version' @(1603,1638)
+    Assert-Registration $ProductCode $PeerProductCode
+    if ((Get-ItemPropertyValue -LiteralPath $marker -Name PackageFlavor) -ne $Flavor) {
+        throw 'Equal-version peer changed the package flavor'
     }
     Invoke-Installer '/i' $PreviousMsi 'reject-downgrade' @(1603,1638)
     Assert-Registration $ProductCode $PreviousProductCode

@@ -51,7 +51,7 @@ jobs:
           rustup target add x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
-          python scripts/build.py --ssmcp-source .upstream/ssmcp
+          python scripts/build.py --ssmcp-source .upstream/ssmcp --flavor both
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -88,19 +88,34 @@ jobs:
           & ./.wix/wix.exe build -arch x64 -o "dist/$msi" installer.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+          $light = "ssmcp-win-v$version-x64-light.msi"
+          $lightDir = 'artifacts/win-x64-light'
+          $lightMetadata = Get-Content "$lightDir/cli-source.json" -Raw | ConvertFrom-Json
+          if ($lightMetadata.dirty -or $lightMetadata.commit -ne $metadata.commit -or
+              (Get-FileHash "$lightDir/cli/ssmcp.exe").Hash.ToLower() -ne $metadata.sha256) {
+            throw 'The light and full packages must embed the exact same CLI'
+          }
+          ./scripts/test-light-runtime.ps1 -Payload $lightDir
+          python scripts/msi.py $lightDir $version light-installer.wxs --flavor light
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./.wix/wix.exe build -arch x64 -o "dist/$light" light-installer.wxs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           # Synthetic predecessor at the current release version verifies the family upgrade without downloading a released MSI.
           New-Item -ItemType Directory -Path old-payload/cli -Force | Out-Null
           foreach ($file in @('SSMCP.exe','SSMCP.dll','cli/ssmcp.exe','cli-source.json','upgrade-fixture.txt')) {
             "Older-version fixture: $file" | Set-Content "old-payload/$file" -Encoding ascii
           }
-          python scripts/msi.py old-payload 0.2.3 old-installer.wxs
+          python scripts/msi.py old-payload 0.2.4 old-installer.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./.wix/wix.exe build -arch x64 -o older-fixture.msi old-installer.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $productCode = ([xml](Get-Content installer.wxs -Raw)).Wix.Package.ProductCode
           $previousCode = ([xml](Get-Content old-installer.wxs -Raw)).Wix.Package.ProductCode
-          ./scripts/test-msi.ps1 -Msi "dist/$msi" -PreviousMsi older-fixture.msi -Payload artifacts/win-x64 -ProductCode $productCode -PreviousProductCode $previousCode
-          @($msi, $name) | ForEach-Object {
+          $lightCode = ([xml](Get-Content light-installer.wxs -Raw)).Wix.Package.ProductCode
+          ./scripts/test-msi.ps1 -Msi "dist/$msi" -PreviousMsi older-fixture.msi -Payload artifacts/win-x64 -ProductCode $productCode -PreviousProductCode $previousCode -PeerMsi "dist/$light" -PeerProductCode $lightCode -Flavor full
+          ./scripts/test-msi.ps1 -Msi "dist/$light" -PreviousMsi older-fixture.msi -Payload $lightDir -ProductCode $lightCode -PreviousProductCode $previousCode -PeerMsi "dist/$msi" -PeerProductCode $productCode -Flavor light
+          @($msi, $light, $name) | ForEach-Object {
             $hash = (Get-FileHash "dist/$_" -Algorithm SHA256).Hash.ToLower()
             "$hash  $_"
           } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
@@ -136,4 +151,4 @@ jobs:
             echo "Release $tag already exists; leaving it unchanged."
             exit 0
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SSMCP for Windows $tag" --generate-notes --notes "Windows x64 自包含包。推荐运行 MSI 为当前用户安装，或解压 ZIP 后运行 SSMCP.exe；无需安装 .NET。使用 SHA256SUMS.txt 核对下载完整性。内置 CLI 为 SSMCP v0.28.1，来自固定源码提交 4ee4033d988d0f2e4b639b78476f5403c0060ed7。本版本不提供 Authenticode 签名或 ARM64 包；原生 Windows 实机交互验收尚未完成。" "ssmcp-win-$tag-x64.msi" "ssmcp-win-$tag-x64.zip" SHA256SUMS.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SSMCP for Windows $tag" --generate-notes --notes "Windows x64：完整 MSI 和便携 ZIP 内置 .NET；轻量 MSI 需要 Microsoft .NET 10 Desktop Runtime（x64）。两种 MSI 均为当前用户安装。客户端右上角可检查更新，校验安装包后打开 Windows 安装。使用 SHA256SUMS.txt 核对下载完整性。内置 CLI 为 SSMCP v0.28.1，来自固定源码提交 4ee4033d988d0f2e4b639b78476f5403c0060ed7。本版本不提供 Authenticode 签名或 ARM64 包。" "ssmcp-win-$tag-x64.msi" "ssmcp-win-$tag-x64-light.msi" "ssmcp-win-$tag-x64.zip" SHA256SUMS.txt

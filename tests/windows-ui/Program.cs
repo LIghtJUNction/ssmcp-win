@@ -140,7 +140,8 @@ internal static class Program
             new Uri("https://github.com/LIghtJUNction/ssmcp-win/releases/download/v0.2.5/ssmcp-win-v0.2.5-x64.msi"),
             16L, new string('a', 64));
         var release = Activator.CreateInstance(assembly.GetType("Ssmcp.Windows.DesktopUpdate")!,
-            new Version(0, 2, 5), new Uri("https://github.com/LIghtJUNction/ssmcp-win/releases/tag/v0.2.5"), asset);
+            new Version(0, 2, 5), new Uri("https://github.com/LIghtJUNction/ssmcp-win/releases/tag/v0.2.5"), asset,
+            Enum.Parse(assembly.GetType("Ssmcp.Windows.UpdateFlavor")!, "Full"));
         var method = typeof(MainWindow).GetMethod("CreateUpdateOffer", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var dialog = (Window)method.Invoke(window, [new Version(0, 2, 4), release, true])!;
         Check(dialog.Title == "更新至 v0.2.5", "Native update dialog identifies the newer stable version");

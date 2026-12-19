@@ -13,9 +13,9 @@ internal static class ReleaseUpdateChecks
     private static readonly string Digest = "sha256:" + Convert.ToHexString(SHA256.HashData(Payload)).ToLowerInvariant();
 
     private static HttpResponseMessage Release(string url = AssetUrl, string? digest = null, bool prerelease = false,
-        bool draft = false, bool duplicate = false, string page = ReleaseUrl)
+        bool draft = false, bool duplicate = false, string page = ReleaseUrl, bool light = false)
     {
-        var asset = new { name = "ssmcp-win-v0.2.5-x64.msi", size = Payload.Length, state = "uploaded",
+        var asset = new { name = light ? "ssmcp-win-v0.2.5-x64-light.msi" : "ssmcp-win-v0.2.5-x64.msi", size = Payload.Length, state = "uploaded",
             digest = digest ?? Digest, browser_download_url = url };
         var metadata = JsonSerializer.Serialize(new { tag_name = "v0.2.5", html_url = page, prerelease, draft,
             assets = duplicate ? new[] { asset, asset } : new[] { asset } });
@@ -48,10 +48,10 @@ internal static class ReleaseUpdateChecks
         })))
         {
             var client = new ReleaseUpdates(latest);
-            var update = await client.CheckAsync(current, default);
+            var update = await client.CheckAsync(current, UpdateFlavor.Full, default);
             Assert(update?.Installer?.Sha256 == Digest[7..] && update.Version == new Version(0, 2, 5), "Recognize verified newer MSI");
-            Assert(await client.CheckAsync(new Version(0, 2, 5), default) is null, "No same-version reinstall");
-            Assert(await client.CheckAsync(new Version(0, 2, 6), default) is null, "No downgrade");
+            Assert(await client.CheckAsync(new Version(0, 2, 5), UpdateFlavor.Full, default) is null, "No same-version reinstall");
+            Assert(await client.CheckAsync(new Version(0, 2, 6), UpdateFlavor.Full, default) is null, "No downgrade");
         }
 
         foreach (var response in new Func<HttpResponseMessage>[] {
@@ -61,7 +61,7 @@ internal static class ReleaseUpdateChecks
         })
         {
             using var client = new HttpClient(new ScriptedHandler(_ => response()));
-            var update = await new ReleaseUpdates(client).CheckAsync(current, default);
+            var update = await new ReleaseUpdates(client).CheckAsync(current, UpdateFlavor.Full, default);
             Assert(update is { Installer: null } && update.Page.AbsoluteUri == ReleaseUrl,
                 "Do not install when exact official asset/digest cannot be uniquely verified");
         }
@@ -71,7 +71,20 @@ internal static class ReleaseUpdateChecks
         })
         {
             using var client = new HttpClient(new ScriptedHandler(_ => response()));
-            await Reject(async () => { _ = await new ReleaseUpdates(client).CheckAsync(current, default); });
+            await Reject(async () => { _ = await new ReleaseUpdates(client).CheckAsync(current, UpdateFlavor.Full, default); });
+        }
+
+        using (var onlyFull = new HttpClient(new ScriptedHandler(_ => Release())))
+        {
+            var light = await new ReleaseUpdates(onlyFull).CheckAsync(current, UpdateFlavor.Light, default);
+            Assert(light is { Installer: null, Flavor: UpdateFlavor.Light }, "Light must not switch to full silently");
+        }
+        var lightUrl = AssetUrl.Replace("-x64.msi", "-x64-light.msi", StringComparison.Ordinal);
+        using (var onlyLight = new HttpClient(new ScriptedHandler(_ => Release(url: lightUrl, light: true))))
+        {
+            var light = await new ReleaseUpdates(onlyLight).CheckAsync(current, UpdateFlavor.Light, default);
+            Assert(light?.Installer?.Uri.AbsoluteUri == lightUrl && light.Flavor == UpdateFlavor.Light,
+                "A light install must select the exact light MSI");
         }
 
         var candidate = new ReleaseAsset(new Uri(AssetUrl), Payload.Length, Digest[7..]);

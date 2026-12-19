@@ -23,22 +23,32 @@ def ident(kind, relative):
     return f"{kind}_{code(kind, relative).replace('-', '')}"
 
 
-def make_source(payload, version):
+def make_source(payload, version, flavor="full"):
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version):
         raise ValueError("MSI version must be numeric major.minor.build")
     if any(int(value) > bound for value, bound in zip(version.split("."), (255, 255, 65535))):
         raise ValueError("MSI version is outside Windows Installer limits")
+    if flavor not in ("full", "light"):
+        raise ValueError("Invalid MSI flavor")
     payload = payload.resolve()
     for required in ("SSMCP.exe", "SSMCP.dll", "cli/ssmcp.exe", "cli-source.json"):
         if not (payload / required).is_file():
             raise ValueError(f"Missing publish output: {required}")
     root = ET.Element(f"{{{WIX}}}Wix")
-    package = node(root, "Package", Name="SSMCP for Windows", Manufacturer="LIghtJUNction",
+    name = "SSMCP for Windows (Light)" if flavor == "light" else "SSMCP for Windows"
+    product_key = f"{version}-light" if flavor == "light" else version
+    package = node(root, "Package", Name=name, Manufacturer="LIghtJUNction",
                    Version=version, Language="1033", Scope="perUser", InstallerVersion="500",
-                   UpgradeCode=str(UPGRADE_CODE), ProductCode=code("product", version),
+                   UpgradeCode=str(UPGRADE_CODE), ProductCode=code("product", product_key),
                    Compressed="yes")
     node(package, "MajorUpgrade", Schedule="afterInstallInitialize",
          DowngradeErrorMessage="A newer version of SSMCP for Windows is already installed.")
+    same = node(package, "Upgrade", Id=str(UPGRADE_CODE))
+    node(same, "UpgradeVersion", Minimum=version, Maximum=version,
+         IncludeMinimum="yes", IncludeMaximum="yes", OnlyDetect="yes",
+         Property="SSMCP_SAME_VERSION")
+    node(package, "Launch", Condition="Installed OR NOT SSMCP_SAME_VERSION",
+         Message="Another SSMCP package of the same version is installed. Uninstall it first to switch packages.")
     node(package, "MediaTemplate", EmbedCab="yes", CompressionLevel="high")
     local = node(package, "StandardDirectory", Id="LocalAppDataFolder")
     dirs = {".": node(local, "Directory", Id="INSTALLFOLDER", Name="SSMCP Desktop")}
@@ -71,6 +81,9 @@ def make_source(payload, version):
             raise ValueError(f"Case-insensitive duplicate payload path: {key}")
         seen.add(key.casefold())
         entry = component(folder(relative.parent), "file", key)
+        if key.casefold() == "ssmcp.exe":
+            node(entry, "RegistryValue", Root="HKCU", Key=KEY, Name="PackageFlavor",
+                 Type="string", Value=flavor)
         node(entry, "File", Id=ident("payload", key), Source=str(path), Name=path.name)
 
     for relative, directory in dirs.items():
@@ -88,5 +101,6 @@ if __name__ == "__main__":
     parser.add_argument("payload", type=Path)
     parser.add_argument("version")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--flavor", choices=["full", "light"], default="full")
     args = parser.parse_args()
-    make_source(args.payload, args.version).write(args.output, encoding="utf-8", xml_declaration=True)
+    make_source(args.payload, args.version, args.flavor).write(args.output, encoding="utf-8", xml_declaration=True)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a self-contained Windows app with the CLI from a local SSMCP checkout."""
+"""Build full or light Windows packages with the CLI from a local SSMCP checkout."""
 
 import argparse
 from contextlib import contextmanager
@@ -30,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ssmcp-source", type=Path, default=ROOT.parent / "ssmcp")
     parser.add_argument("--arch", choices=["x64", "arm64"], default="x64")
+    parser.add_argument("--flavor", choices=["full", "light", "both"], default="full")
     args = parser.parse_args()
     source = args.ssmcp_source.resolve()
     required = ("Cargo.toml", "src/client/desktop.rs", "src/client/launch.rs")
@@ -44,7 +45,6 @@ def main():
     else:
         parser.error("build on Windows, or cross-build x64 on Linux with MinGW-w64")
 
-    output = ROOT / "artifacts" / f"win-{args.arch}"
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"], cwd=source,
     ))
@@ -55,26 +55,30 @@ def main():
             cwd=source, check=True,
         )
         cli = target_dir / rust_target / "release" / "ssmcp.exe"
-        subprocess.run(
-            ["dotnet", "publish", str(ROOT / "src/Ssmcp.Windows.csproj"),
-             "-c", "Release", "-r", f"win-{args.arch}", "--self-contained", "true",
-             f"-p:SsmcpCli={cli}", "-o", str(output), "-warnaserror"],
-            cwd=ROOT, check=True,
-        )
-        embedded = output / "cli" / "ssmcp.exe"
-        if cli.read_bytes() != embedded.read_bytes():
-            raise RuntimeError("published CLI differs from the just-built CLI")
-
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip()
-    changes = subprocess.check_output(["git", "status", "--porcelain"], cwd=source, text=True)
-    (output / "cli-source.json").write_text(json.dumps({
-        "repository": "https://github.com/LIghtJUNction/ssmcp.git",
-        "commit": commit,
-        "dirty": bool(changes),
-        "rust_target": rust_target,
-        "sha256": hashlib.sha256(embedded.read_bytes()).hexdigest(),
-    }, indent=2) + "\n", encoding="utf-8")
-    print(output / "SSMCP.exe")
+        flavors = ("full", "light") if args.flavor == "both" else (args.flavor,)
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip()
+        changes = subprocess.check_output(["git", "status", "--porcelain"], cwd=source, text=True)
+        cli_bytes = cli.read_bytes()
+        for flavor in flavors:
+            suffix = "-light" if flavor == "light" else ""
+            output = ROOT / "artifacts" / f"win-{args.arch}{suffix}"
+            subprocess.run(
+                ["dotnet", "publish", str(ROOT / "src/Ssmcp.Windows.csproj"),
+                 "-c", "Release", "-r", f"win-{args.arch}", "--self-contained",
+                 "false" if flavor == "light" else "true",
+                 f"-p:SsmcpCli={cli}", "-o", str(output), "-warnaserror"],
+                cwd=ROOT, check=True,
+            )
+            if cli_bytes != (output / "cli" / "ssmcp.exe").read_bytes():
+                raise RuntimeError(f"{flavor} published CLI differs from the just-built CLI")
+            (output / "cli-source.json").write_text(json.dumps({
+                "repository": "https://github.com/LIghtJUNction/ssmcp.git",
+                "commit": commit,
+                "dirty": bool(changes),
+                "rust_target": rust_target,
+                "sha256": hashlib.sha256(cli_bytes).hexdigest(),
+            }, indent=2) + "\n", encoding="utf-8")
+            print(output / "SSMCP.exe")
 
 
 if __name__ == "__main__":

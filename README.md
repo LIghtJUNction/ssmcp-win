@@ -10,12 +10,17 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 选择 Windows x64 安装方式：
 
-- **安装版（ssmcp-win-v0.2.4-x64.msi）**：双击为当前用户安装，完成后从开始菜单打开 SSMCP。无需管理员权限；可在 Windows「已安装的应用」中卸载。配置、已保存授权和信任记录不会被安装器删除。
-- **便携版（ssmcp-win-v0.2.4-x64.zip）**：解压整个目录并运行 SSMCP.exe；不要只复制 EXE，随附的 DLL 和 CLI 都是运行所需文件。
+- **安装版（ssmcp-win-v0.2.5-x64.msi）**：双击为当前用户安装，完成后从开始菜单打开 SSMCP。无需管理员权限；可在 Windows「已安装的应用」中卸载。配置、已保存授权和信任记录不会被安装器删除。
+- **轻量安装版（ssmcp-win-v0.2.5-x64-light.msi）**：功能和内置 CLI 一致，体积更小，需先有 [Microsoft .NET 10 Desktop Runtime（x64）](https://dotnet.microsoft.com/download/dotnet/10.0)。
+- **便携版（ssmcp-win-v0.2.5-x64.zip）**：解压整个目录并运行 SSMCP.exe；不要只复制 EXE，随附的 DLL 和 CLI 都是运行所需文件。
 
-两种包都无需额外安装 .NET，内置 SSMCP CLI v0.28.1。安装器不会创建后台服务或添加开机启动。
+完整版和便携版无需另装 .NET。所有安装包都内置相同的 SSMCP CLI v0.28.1。安装器不会创建后台服务或添加开机启动。
 
 目前未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
+
+### 在应用内更新
+
+点右上角「更新」检查 GitHub 的最新稳定版。选择「立即更新」后才下载对应安装包，核对 GitHub 提供的 SHA-256 并打开 Windows 安装窗口。已安装的完整版或轻量版默认保持原版型；从便携版更新会另装完整版，不覆盖便携文件。如果同版本要切换版型，请先卸载当前版本（配置和授权会保留）。
 
 ## 发布
 

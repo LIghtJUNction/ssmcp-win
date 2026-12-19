@@ -66,20 +66,35 @@ internal static class Program
             var window = Start(fresh);
             CheckAndroidDesign(window);
             CheckUnifiedHeader(window);
+            CheckLaunchFlyout(window);
             CheckUpdatePreview(window);
-            var cmd = Get<CheckBox>(window, "PublishCmd");
-            var ps = Get<CheckBox>(window, "PublishPowerShell");
-            Check(cmd.IsChecked == true && ps.IsChecked == true, "Clean profile should preselect both supported shells");
-            Check(!Invocations(fresh).Any(Launch), "Opening the window must not begin publishing or logging in");
-
+            Check(window.FindName("WindowsShellPanel") is null, "Home has no terminal settings card");
+            Check(!Invocations(fresh).Any(Launch), "Opening the window must not start publishing");
+            var menu = Get<Button>(window, "MenuButton").ContextMenu;
+            void Page(string name)
+            {
+                var item = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Tag, name));
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            }
+            Page("Resources");
+            Check(Get<CheckBox>(window, "PreferPowerShell").IsChecked == true &&
+                  Get<CheckBox>(window, "PreferCmd").IsChecked == false, "Fresh profile defaults only to PowerShell");
+            Get<CheckBox>(window, "PreferCmd").IsChecked = true;
+            Click(Get<Button>(window, "SaveShellPreferencesButton"));
+            Check(File.ReadAllText(Path.Combine(fresh, "shell-choice")) == "3", "Stored both explicit terminal choices");
+            Page("Connect");
             Get<ComboBox>(window, "LoginMode").SelectedIndex = 1;
             Click(Get<Button>(window, "ConnectButton"));
+            Check(!Invocations(fresh).Any(Launch), "Terminal runs only after an explicit publish review");
+            Click(Get<Button>(window, "NoticePrimary"));
             Expect(fresh, ["--windows-shell", "cmd", "--windows-shell", "powershell", Target, "--device-code"]);
-            // Allow the completed fixture publication to be removed before launching the next one.
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
-            cmd.IsChecked = false;
-            cmd.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Page("Resources");
+            Get<CheckBox>(window, "PreferCmd").IsChecked = false;
+            Click(Get<Button>(window, "SaveShellPreferencesButton"));
+            Page("Connect");
             Click(Get<Button>(window, "PublishOnlyButton"));
+            Click(Get<Button>(window, "NoticePrimary"));
             Expect(fresh, ["--windows-shell", "powershell", Target, "--device-code"]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             Click(Get<Button>(window, "CheckLaunchButton"));
@@ -98,16 +113,14 @@ internal static class Program
             window.Close();
 
             window = Start(fresh);
-            Check(Get<CheckBox>(window, "PublishCmd").IsChecked != true &&
-                  Get<CheckBox>(window, "PublishPowerShell").IsChecked == true, "CMD opt-out must survive a restart");
+            Check(File.ReadAllText(Path.Combine(fresh, "shell-choice")) == "2",
+                "CMD opt-out is durable across restart");
             window.Close();
 
             var existing = Path.Combine(root, "existing-empty-cli-config");
             Directory.CreateDirectory(existing);
             File.WriteAllText(Path.Combine(existing, NewConfig), "");
             window = Start(existing);
-            Check(Get<CheckBox>(window, "PublishCmd").IsChecked != true &&
-                  Get<CheckBox>(window, "PublishPowerShell").IsChecked != true, "An existing profile without mounts must remain opted out");
             Click(Get<Button>(window, "ConnectButton"));
             Expect(existing, [Target]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
@@ -119,19 +132,16 @@ internal static class Program
             File.WriteAllText(Path.Combine(unsupported, "reject-owner-shell"), "");
             window = Start(unsupported);
             Click(Get<Button>(window, "ConnectButton"));
-            WaitFor(() => Get<TextBlock>(window, "NoticeText").Text.Contains("取消勾选 CMD 和 PowerShell", StringComparison.Ordinal));
+            Click(Get<Button>(window, "NoticePrimary"));
+            WaitFor(() => Get<TextBlock>(window, "NoticeText").Text.Contains("该中继不支持", StringComparison.Ordinal));
             Check(Get<TextBox>(window, "Activity").Text.Contains("Windows shell publishing requires", StringComparison.Ordinal),
                 "Retain the precise CLI diagnostic in the activity log");
             Check(!Get<TextBox>(window, "Activity").Text.Contains("DO-NOT-LOG-DEVICE-CODE", StringComparison.Ordinal),
                 "Malformed authorization records must not echo device code in the activity log");
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
-            foreach (var shell in new[] { "PublishCmd", "PublishPowerShell" })
-            {
-                var option = Get<CheckBox>(window, shell);
-                option.IsChecked = false;
-                option.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            }
-            Click(Get<Button>(window, "ConnectButton"));
+            Check(!Invocations(unsupported).Any(args => args.SequenceEqual([Target])),
+                "No silent ordinary publication after unsupported owner relay");
+            Click(Get<Button>(window, "NoticePrimary"));
             Expect(unsupported, [Target]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             window.Close();
@@ -140,12 +150,13 @@ internal static class Program
             Directory.CreateDirectory(legacy);
             File.WriteAllText(Path.Combine(legacy, "legacy"), "");
             window = Start(legacy, oldCli: true);
-            Check(Get<Border>(window, "WindowsShellPanel").Visibility == Visibility.Collapsed,
-                "An old CLI rejecting the leading capability flag must not expose shell options");
+            Check(window.FindName("WindowsShellPanel") is null,
+                "The old CLI also has no settings card on Home.");
             Click(Get<Button>(window, "ConnectButton"));
             Expect(legacy, [Target]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             window.Close();
+            CheckMissingDefaultConfig(root);
             CheckAuthorizationLifecycle(root);
             CheckPublishLifecycle(root);
             Console.WriteLine("WPF clean profile, explicit publisher, saved opt-out, existing profile, old CLI, and route separation passed.");
@@ -239,6 +250,7 @@ internal static class Program
                 {
                     File.Delete(Path.Combine(fixture, "fixture.pid"));
                     Click(Get<Button>(window, entry));
+                    Click(Get<Button>(window, "NoticePrimary"));
                     WaitFor(() => grid.Items.Count == 1);
                     int pid = ActiveFixturePid(fixture);
                     Check(Get<TextBox>(window, "Activity").Text.Contains("正在连接", StringComparison.Ordinal),
@@ -298,7 +310,17 @@ internal static class Program
         WaitFor(() => window.WindowState == WindowState.Normal);
 
         Click(menu);
-        WaitFor(() => Get<StackPanel>(window, "Navigation").IsVisible);
+        var popup = menu.ContextMenu;
+        WaitFor(() => popup.IsOpen && popup.IsVisible);
+        var left = menu.PointToScreen(new Point());
+        var bottom = menu.PointToScreen(new Point(0, menu.ActualHeight));
+        var opened = popup.PointToScreen(new Point());
+        Check(Math.Abs(opened.X - left.X) < 12 && opened.Y >= bottom.Y - 1,
+            "Brand menu opens vertically, directly below the top-left logo");
+        popup.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(popup), 0, System.Windows.Input.Key.Escape)
+            { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+        WaitFor(() => !popup.IsOpen);
         var root = Get<Grid>(window, "Root");
         var screenshot = Environment.GetEnvironmentVariable("SSMCP_WINDOWS_HEADER_PREVIEW");
         if (!string.IsNullOrWhiteSpace(screenshot))
@@ -318,8 +340,25 @@ internal static class Program
             using var file = File.Create(screenshot);
             png.Save(file);
         }
-        Click(menu);
         Console.WriteLine("Native single-header hit testing, accessible maximize/restore, and actual WPF window render passed.");
+    }
+
+    private static void CheckLaunchFlyout(MainWindow window)
+    {
+        var tools = Get<Button>(window, "ToolsButton");
+        var flyout = Get<System.Windows.Controls.Primitives.Popup>(window, "LaunchMenu");
+        var launcher = Get<FrameworkElement>(window, "Launcher");
+        var oldHeight = launcher.ActualHeight;
+        Click(tools);
+        var panel = (FrameworkElement)flyout.Child;
+        WaitFor(() => flyout.IsOpen && panel.ActualHeight > 0);
+        var popupBottom = panel.PointToScreen(new Point(0, panel.ActualHeight));
+        Check(popupBottom.Y <= tools.PointToScreen(new Point()).Y + 1 && launcher.ActualHeight == oldHeight,
+            "Publishing options open above sliders without stretching the page");
+        panel.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(panel), 0, System.Windows.Input.Key.Escape)
+            { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        WaitFor(() => !flyout.IsOpen);
     }
 
     private static void CheckUpdatePreview(MainWindow window)
@@ -378,10 +417,10 @@ internal static class Program
             "The window has a launcher icon, and both brand marks share the official geometry");
         Check(brand.Data.Bounds.Width > 90 && brand.Data.Bounds.Height > 85,
             "The full Android mark must be rendered, not a fallback placeholder");
-        var nav = Get<StackPanel>(window, "Navigation").Children.OfType<RadioButton>().ToArray();
+        var nav = Get<Button>(window, "MenuButton").ContextMenu.Items.OfType<MenuItem>().ToArray();
         Check(nav.Select(button => button.Tag as string).SequenceEqual(
             ["Connect", "Resources", "Accounts", "Config", "Console"]),
-            "Pill navigation must keep the Windows labels, radio controls, and tab order");
+            "Left popup keeps the Windows labels and tab order");
         var apply = typeof(App).GetMethod("ApplyAndroidAppearance", BindingFlags.Static | BindingFlags.NonPublic)!;
         apply.Invoke(null, [Application.Current.Resources, true, false]);
         WaitFor(() => ((SolidColorBrush)brand.Fill).Color == Color.FromRgb(0x14, 0x17, 0x1B));
@@ -407,10 +446,33 @@ internal static class Program
             BindingFlags.Instance | BindingFlags.NonPublic, null, [Path.Combine(root, "shell-choice")], null)!;
         window.Show();
         WaitFor(() => Invocations(root).Any(a => a.SequenceEqual(["--windows-shells-capabilities"])));
-        if (!oldCli)
-            WaitFor(() => Get<Border>(window, "WindowsShellPanel").Visibility == Visibility.Visible);
+        var field = typeof(MainWindow).GetField("busy", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        WaitFor(() => !(bool)field.GetValue(window)!);
         Get<ComboBox>(window, "Target").Text = Target;
         return window;
+    }
+
+    private static void CheckMissingDefaultConfig(string root)
+    {
+        var fixture = Path.Combine(root, "clean-default-config");
+        Directory.CreateDirectory(fixture);
+        File.WriteAllText(Path.Combine(fixture, "nested-default-config"), "");
+        var window = Start(fixture);
+        try
+        {
+            var target = Path.Combine(fixture, ".ssmcp", NewConfig);
+            Check(!Directory.Exists(Path.GetDirectoryName(target)!), "Startup must not create the missing config directory");
+            Check(Get<Border>(window, "Notice").Visibility == Visibility.Collapsed &&
+                  Get<TextBlock>(window, "ConfigState").Text.Contains("主文件尚未创建"),
+                "Missing default config must open in the normal empty state");
+            Check(Invocations(fixture).Any(a => a.SequenceEqual(["config", "tree"])),
+                "Use implicit default config, not explicit -F for empty setup");
+            Get<TextBox>(window, "TomlEditor").Text = "publisher_name = \"fixture\"";
+            Click(Get<Button>(window, "SaveButton"));
+            WaitFor(() => File.Exists(target) && Get<TextBlock>(window, "ConfigState").Text == "已读取主文件");
+            Check(File.ReadAllText(target) == "publisher_name = \"fixture\"", "Explicit save creates the parent and TOML");
+        }
+        finally { window.Close(); }
     }
 
     private static bool Launch(string[] args) =>
@@ -430,12 +492,27 @@ internal static class Program
         var record = Path.Combine(root, Guid.NewGuid().ToString("N"));
         File.WriteAllText(record + ".tmp", JsonSerializer.Serialize(arguments));
         File.Move(record + ".tmp", record + ".call");
-        var config = Path.Combine(root, NewConfig);
-        string[] args = arguments.Length >= 2 && arguments[0] == "-F" ? arguments[2..] : arguments;
+        var config = File.Exists(Path.Combine(root, "nested-default-config"))
+            ? Path.Combine(root, ".ssmcp", NewConfig) : Path.Combine(root, NewConfig);
+        bool explicitPath = arguments.Length >= 2 && arguments[0] == "-F";
+        string[] args = explicitPath ? arguments[2..] : arguments;
+        if (explicitPath && args.FirstOrDefault() == "config" && !File.Exists(arguments[1]))
+        {
+            Console.Error.WriteLine("Configuration path does not exist.");
+            return 1;
+        }
         if (args.SequenceEqual(["--version"])) Console.WriteLine("ssmcp fixture");
         else if (args.SequenceEqual(["config", "path"])) Console.WriteLine(config);
         else if (args.SequenceEqual(["config", "read"])) Console.WriteLine(JsonSerializer.Serialize(
             File.Exists(config) ? File.ReadAllText(config) : null));
+        else if (args.SequenceEqual(["config", "save"]))
+        {
+            using var request = JsonDocument.Parse(Console.ReadLine()!);
+            var contents = request.RootElement.GetProperty("contents").GetString()!;
+            if (File.Exists(config)) return 1;
+            Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+            File.WriteAllText(config, contents);
+        }
         else if (args.SequenceEqual(["config", "tree"])) Console.WriteLine(JsonSerializer.Serialize(new
         {
             sources = new[] { config }, revision = "fixture", shared = Array.Empty<object>(),

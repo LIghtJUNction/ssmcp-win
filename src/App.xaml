@@ -111,6 +111,66 @@
             <Setter Property="Padding" Value="9,6"/>
             <Setter Property="FontSize" Value="13"/>
         </Style>
+        <Style x:Key="BrandMenuButton" TargetType="Button" BasedOn="{StaticResource Quiet}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BrandSurface" Background="Transparent" CornerRadius="7">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BrandSurface" Property="Background" Value="{DynamicResource HoverWash}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="BrandSurface" Property="Background" Value="{DynamicResource Tint}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BrandMenu" TargetType="ContextMenu">
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="MinWidth" Value="166"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}"
+                                BorderThickness="1" CornerRadius="10" Padding="5">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Resources>
+                <Style TargetType="MenuItem">
+                    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="MenuItem">
+                                <Border x:Name="Row" Background="Transparent" CornerRadius="5" Padding="10,8">
+                                    <DockPanel>
+                                        <TextBlock x:Name="Selected" DockPanel.Dock="Right" Text="✓"
+                                                   Visibility="Hidden" Margin="10,0,0,0" Foreground="{DynamicResource Accent}"/>
+                                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                                    </DockPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsHighlighted" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverWash}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Selected" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Style.Resources>
+        </Style>
         <Style x:Key="Circle" TargetType="Button" BasedOn="{StaticResource Quiet}">
             <Setter Property="Width" Value="38"/>
             <Setter Property="Height" Value="38"/>

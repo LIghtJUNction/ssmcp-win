@@ -33,7 +33,17 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Button x:Name="MenuButton" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="ToggleMenu" ToolTip="菜单" AutomationProperties.Name="打开导航菜单"
-                    Style="{StaticResource Quiet}" HorizontalAlignment="Left" Padding="8,9" Margin="-8,0,0,0">
+                    Style="{StaticResource BrandMenuButton}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                    Padding="8,9" Margin="-8,0,0,0">
+                <Button.ContextMenu>
+                    <ContextMenu Style="{StaticResource BrandMenu}" Placement="Custom" StaysOpen="False">
+                        <MenuItem x:Name="ConnectNav" Tag="Connect" Header="发布" IsCheckable="True" IsChecked="True" Click="Navigate"/>
+                        <MenuItem x:Name="ResourcesNav" Tag="Resources" Header="资源" IsCheckable="True" Click="Navigate"/>
+                        <MenuItem x:Name="AccountsNav" Tag="Accounts" Header="账号与信任" IsCheckable="True" Click="Navigate"/>
+                        <MenuItem x:Name="ConfigNav" Tag="Config" Header="配置" IsCheckable="True" Click="Navigate"/>
+                        <MenuItem x:Name="ConsoleNav" Tag="Console" Header="命令行" IsCheckable="True" Click="Navigate"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
                 <StackPanel Orientation="Horizontal">
                     <Path x:Name="MenuGlyph" Style="{StaticResource Glyph}" Margin="0,0,11,0" Data="M2 7 H18 M2 13 H14"/>
                     <Path x:Name="ToolbarBrandMark" Data="{StaticResource AndroidMark}" Fill="{DynamicResource Text}"
@@ -41,15 +51,6 @@
                     <TextBlock Text="SSMCP" FontWeight="SemiBold" FontSize="17" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <StackPanel x:Name="Navigation" Grid.Column="1" Visibility="Collapsed" Orientation="Horizontal" VerticalAlignment="Center"
-                        HorizontalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True"
-                        KeyboardNavigation.DirectionalNavigation="Cycle">
-                <RadioButton x:Name="ConnectNav" Tag="Connect" Content="发布" IsChecked="True" GroupName="Navigation" Style="{StaticResource Nav}" Click="Navigate"/>
-                <RadioButton x:Name="ResourcesNav" Tag="Resources" Content="资源" GroupName="Navigation" Style="{StaticResource Nav}" Click="Navigate"/>
-                <RadioButton x:Name="AccountsNav" Tag="Accounts" Content="账号与信任" GroupName="Navigation" Style="{StaticResource Nav}" Click="Navigate"/>
-                <RadioButton x:Name="ConfigNav" Tag="Config" Content="配置" GroupName="Navigation" Style="{StaticResource Nav}" Click="Navigate"/>
-                <RadioButton x:Name="ConsoleNav" Tag="Console" Content="命令行" GroupName="Navigation" Style="{StaticResource Nav}" Click="Navigate"/>
-            </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,5,0">
                 <Button x:Name="UpdatesButton" ToolTip="检查 SSMCP 客户端更新" AutomationProperties.Name="检查更新"
                         Style="{StaticResource HeaderIcon}" Click="CheckForUpdates">
@@ -67,7 +68,7 @@
                         Style="{StaticResource HeaderIcon}" Visibility="Collapsed" Click="CancelLogin">
                     <Path Style="{StaticResource Glyph}" Margin="0" Data="M5 5 L15 15 M15 5 L5 15"/>
                 </Button>
-                <Button Visibility="{Binding Visibility, ElementName=Navigation}" Click="Refresh" ToolTip="刷新配置和账号"
+                <Button x:Name="RefreshButton" Visibility="Collapsed" Click="Refresh" ToolTip="刷新配置和账号"
                         Style="{StaticResource HeaderIcon}" AutomationProperties.Name="刷新">
                     <Path Style="{StaticResource Glyph}" Margin="0" Data="M16 8 A6.5 6.5 0 1 0 16 12 M12 8 H16 V4"/>
                 </Button>
@@ -103,7 +104,13 @@
                             Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Accent}" BorderThickness="2,0,0,0">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="×" ToolTip="关闭提示" Click="DismissNotice" Style="{StaticResource Quiet}" Margin="10,0,0,0"/>
-                            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="NoticeText" TextWrapping="Wrap"/>
+                                <WrapPanel x:Name="NoticeActions" Visibility="Collapsed" Margin="0,7,0,0">
+                                    <Button x:Name="NoticePrimary" Style="{StaticResource Primary}" Click="ClickNoticePrimary"/>
+                                    <Button x:Name="NoticeSecondary" Style="{StaticResource Action}" Click="ClickNoticeSecondary"/>
+                                </WrapPanel>
+                            </StackPanel>
                         </DockPanel>
                     </Border>
 
@@ -170,20 +177,6 @@
                                     </Button>
                                 </Grid>
                             </Border>
-                            <Border x:Name="WindowsShellPanel" Visibility="Collapsed" Margin="0,12,0,0"
-                                    Padding="12,10" CornerRadius="12" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Text="本次发布的 Windows 终端" Foreground="{DynamicResource Text}" FontWeight="SemiBold"/>
-                                    <WrapPanel Margin="0,4,0,5">
-                                        <CheckBox x:Name="PublishCmd" Content="CMD" Margin="0,2,18,2"
-                                                  Foreground="{DynamicResource Text}" ToolTip="在支持的原生中继上用 ssmcp route terminal 选择 cmd" Click="ChangeShellChoices"/>
-                                        <CheckBox x:Name="PublishPowerShell" Content="PowerShell" Margin="0,2,0,2"
-                                                  Foreground="{DynamicResource Text}" ToolTip="在支持的原生中继上用 ssmcp route terminal 选择 powershell" Click="ChangeShellChoices"/>
-                                    </WrapPanel>
-                                    <TextBlock Text="仅支持已启用 Windows 终端的原生中继。开始发布后，本人可用 ssmcp route terminal，以普通权限运行；更改前请停止已发布的线路。"
-                                               Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Border>
                             <Grid Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -196,7 +189,7 @@
                                         <TextBlock Text="发布本机已配置的资源，不访问其他设备。" Margin="0,6,0,12"
                                                    Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                                         <Button x:Name="PublishOnlyButton" Content="开始发布" Style="{StaticResource RoleAction}" Click="PublishOnly"
-                                                HorizontalAlignment="Left" AutomationProperties.HelpText="发布本机已配置挂载和所选 Windows 终端"/>
+                                                HorizontalAlignment="Left" AutomationProperties.HelpText="开始前确认发布范围"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Grid.Column="2" Style="{StaticResource RoleCard}">
@@ -210,8 +203,13 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
-                            <StackPanel x:Name="LaunchActions" Visibility="Collapsed" Orientation="Horizontal"
-                                        Margin="0,10,0,0" HorizontalAlignment="Center">
+                            <Popup x:Name="LaunchMenu" Placement="Top" PlacementTarget="{Binding ElementName=ToolsButton}"
+                                   VerticalOffset="-6" AllowsTransparency="True" StaysOpen="False"
+                                   Opened="LaunchMenuOpened" Closed="LaunchMenuClosed">
+                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}"
+                                        BorderThickness="1" CornerRadius="10" Padding="7"
+                                        PreviewKeyDown="LaunchMenuKey">
+                                    <StackPanel Orientation="Horizontal" KeyboardNavigation.TabNavigation="Cycle">
                                     <ComboBox x:Name="LoginMode" SelectionChanged="OptionsChanged" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="Transparent" Margin="0,0,4,0" FontSize="13"
                                               Foreground="{DynamicResource Muted}" Width="104" SelectedIndex="0" VerticalContentAlignment="Center" AutomationProperties.Name="授权方式">
                                         <ComboBoxItem Content="自动授权"/>
@@ -225,7 +223,9 @@
                                         </StackPanel>
                                     </Button>
                                     <Button x:Name="BackgroundButton" Content="后台发布" ToolTip="运行后台配置" Style="{StaticResource Quiet}" Click="StartBackground"/>
-                            </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
                             <DockPanel Margin="10,6,10,0" Visibility="{Binding Visibility, ElementName=ResetButton}">
                                 <Button DockPanel.Dock="Right" x:Name="ResetButton" Content="清除" Click="ResetOptions" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
                                 <TextBlock x:Name="LaunchSummary" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" FontSize="13"/>
@@ -413,6 +413,19 @@
                                     <Button Content="添加资源" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Foreground="{DynamicResource Accent}" Click="AddResource"/>
                                     <TextBlock Text="本地资源" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
                                 </DockPanel>
+                                <StackPanel Margin="0,4,0,16">
+                                    <TextBlock Text="本地终端" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
+                                    <TextBlock Text="保存后只影响新的发布线路。终端不会自动共享；开始发布时可仅发布资源。"
+                                               Margin="0,4,0,8" TextWrapping="Wrap" Style="{StaticResource Secondary}"/>
+                                    <WrapPanel>
+                                        <CheckBox x:Name="PreferPowerShell" Content="PowerShell（默认）" Margin="0,7,18,7"
+                                                  Foreground="{DynamicResource Text}"/>
+                                        <CheckBox x:Name="PreferCmd" Content="CMD" Margin="0,7,18,7"
+                                                  Foreground="{DynamicResource Text}"/>
+                                        <Button x:Name="SaveShellPreferencesButton" Content="保存终端首选项"
+                                                Click="SaveShellPreferences" Style="{StaticResource Action}"/>
+                                    </WrapPanel>
+                                </StackPanel>
                                 <Grid>
                                     <DataGrid x:Name="ResourceGrid" Style="{StaticResource Table}" MinHeight="94" MaxHeight="290" AutomationProperties.Name="本地资源列表">
                                         <DataGrid.Columns>

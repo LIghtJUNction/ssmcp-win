@@ -147,7 +147,7 @@ Check(!WindowsShellPublication.IsFreshDefault(null, default, selectedPath, selec
     "Unknown config state is not a clean profile");
 Check(!WindowsShellPublication.IsFreshDefault(null, cleanSources.RootElement, selectedPath + "-custom", selectedPath),
     "A manually selected profile is not a fresh default");
-Check(WindowsShellPublication.Initial(capability, null, true) == WindowsShells.Both, "Clean profile defaults");
+Check(WindowsShellPublication.Initial(capability, null, true) == WindowsShells.PowerShell, "Clean profile defaults");
 Check(WindowsShellPublication.Initial(capability, null, false) == WindowsShells.None, "No defaults for an existing profile");
 Check(WindowsShellPublication.Initial(capability, WindowsShells.None, true) == WindowsShells.None,
     "Both unchecked must remain unchecked across starts");

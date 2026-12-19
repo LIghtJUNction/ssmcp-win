@@ -29,7 +29,7 @@ internal static class WindowsShellPublication
             string diagnostic = line.Trim();
             if (diagnostic == ownerOnly || diagnostic == "Error: " + ownerOnly ||
                 diagnostic == "Error: \"" + ownerOnly + "\"" || diagnostic == "ssmcp: " + ownerOnly)
-                return "该中继不支持所选的 Windows 终端授权模式。取消勾选 CMD 和 PowerShell 后，可以继续发布普通资源。";
+                return "该中继不支持所选的 Windows 终端授权模式。可继续只发布配置资源；本次不会挂载终端。";
         }
         return null;
     }
@@ -67,7 +67,7 @@ internal static class WindowsShellPublication
 
     internal static WindowsShells Initial(WindowsShells available,
         WindowsShells? preference, bool cleanDefaultProfile) =>
-        available & (preference ?? (cleanDefaultProfile ? WindowsShells.Both : WindowsShells.None));
+        available & (preference ?? (cleanDefaultProfile ? WindowsShells.PowerShell : WindowsShells.None));
 
     internal static bool IsFreshDefault(string? originalToml, JsonElement sources, string? selected, string? defaultPath) =>
         originalToml is null && selected is not null && defaultPath is not null
@@ -76,14 +76,19 @@ internal static class WindowsShellPublication
         && sources[0].ValueKind == JsonValueKind.String
         && string.Equals(sources[0].GetString(), defaultPath, StringComparison.OrdinalIgnoreCase);
 
+    internal static bool SupportsOwnerAddress(string target)
+    {
+        var at = target.IndexOf('@');
+        return at > 0 && at < target.Length - 1 && target.IndexOf('@', at + 1) < 0;
+    }
+
     internal static string[] Foreground(LaunchConfig launch, string target, LoginModeChoice mode,
         WindowsShells selected, WindowsShells available)
     {
         var shells = new List<string>();
         selected &= available;
-        var at = target.IndexOf('@');
-        if (selected != WindowsShells.None && (at <= 0 || at == target.Length - 1 || target.IndexOf('@', at + 1) >= 0))
-            throw new InvalidOperationException("发布 Windows 命令时请填写完整的 user@host；使用别名发布请先取消勾选。");
+        if (selected != WindowsShells.None && !SupportsOwnerAddress(target))
+            throw new InvalidOperationException("发布 Windows 命令时请填写完整的 user@host。");
         if ((selected & WindowsShells.Cmd) != 0)
             shells.AddRange([PublishFlag, "cmd"]);
         if ((selected & WindowsShells.PowerShell) != 0)

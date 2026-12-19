@@ -48,29 +48,16 @@ public partial class MainWindow : Window
 
     private void ToggleMenu(object sender, RoutedEventArgs e)
     {
-        if (ConnectPage.Visibility != Visibility.Visible)
-        {
-            ConnectNav.IsChecked = true;
-            ShowPage("Connect");
-            return;
-        }
-        bool show = Navigation.Visibility != Visibility.Visible;
-        SetMenu(show);
-        if (!show) MenuButton.Focus();
+        var menu = MenuButton.ContextMenu;
+        if (menu.IsOpen) { menu.IsOpen = false; return; }
+        menu.PlacementTarget = MenuButton;
+        menu.CustomPopupPlacementCallback = (_, target, _) =>
+            [new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(0, target.Height + 4),
+                System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)];
+        menu.IsOpen = true;
     }
 
-    private void SetMenu(bool show)
-    {
-        bool opening = show && Navigation.Visibility != Visibility.Visible;
-        Navigation.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        bool home = ConnectPage.Visibility == Visibility.Visible;
-        string title = home ? show ? "收起菜单" : "打开菜单" : "返回发布";
-        MenuButton.ToolTip = title;
-        System.Windows.Automation.AutomationProperties.SetName(MenuButton, title);
-        MenuGlyph.Data = Geometry.Parse(!home ? "M17 10 H3 M9 4 L3 10 9 16" :
-            show ? "M5 5 L15 15 M5 15 L15 5" : "M2 7 H18 M2 13 H14");
-        if (opening) Reveal(Navigation);
-    }
+    private void SetMenu(bool show) => MenuButton.ContextMenu.IsOpen = show;
 
     private void WindowKey(object sender, KeyEventArgs e)
     {
@@ -84,9 +71,9 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Escape)
         {
-            if (Navigation.Visibility == Visibility.Visible) ToggleMenu(this, e);
+            if (MenuButton.ContextMenu.IsOpen) SetMenu(false);
             else if (OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, e);
-            else if (LaunchActions.Visibility == Visibility.Visible) ToggleTools(this, e);
+            else if (LaunchMenu.IsOpen) ToggleTools(this, e);
             else if (adding) ToggleLauncher(this, e);
             else return;
         }
@@ -105,13 +92,19 @@ public partial class MainWindow : Window
     }
 
     private void Navigate(object sender, RoutedEventArgs e)
-        => ShowPage((string)((RadioButton)sender).Tag);
+        => ShowPage((string)((MenuItem)sender).Tag);
 
     private void ShowPage(string selected)
     {
         foreach (var name in PageNames)
             ((FrameworkElement)FindName(name + "Page")).Visibility = name == selected ? Visibility.Visible : Visibility.Collapsed;
-        SetMenu(selected != "Connect");
+        SetMenu(false);
+        foreach (var item in MenuButton.ContextMenu.Items.OfType<MenuItem>())
+            item.IsChecked = Equals(item.Tag, selected);
+        RefreshButton.Visibility = selected == "Connect" ? Visibility.Collapsed : Visibility.Visible;
+        if (selected != "Connect") LaunchMenu.IsOpen = false;
+        if (selected == "Resources") LoadShellPreferences();
+        if (selected != "Connect" && publishNotice) DismissNotice(this, new RoutedEventArgs());
         FileBar.Visibility = selected == "Config" ? Visibility.Visible : Visibility.Collapsed;
         if (selected == "Connect")
         {
@@ -136,7 +129,10 @@ public partial class MainWindow : Window
     }
 
     private Task<CliResult> ConfigCommand(string[] args, string? input = null)
-        => Checked(args, config, input);
+        => Checked(args, DefaultAwareConfig(config), input);
+
+    private string? DefaultAwareConfig(string? path) =>
+        string.Equals(path, defaultConfig, StringComparison.OrdinalIgnoreCase) ? null : path;
 
     private async Task<CliResult> Checked(string[] args, string? selected = null, string? input = null)
     {
@@ -164,6 +160,7 @@ public partial class MainWindow : Window
     {
         if (closing)
             return;
+        ResetNoticeActions();
         NoticeText.Text = message;
         Notice.SetResourceReference(Border.BorderBrushProperty, error ? "Danger" : "Accent");
         NoticeText.SetResourceReference(TextBlock.ForegroundProperty, error ? "Danger" : "Text");
@@ -171,7 +168,48 @@ public partial class MainWindow : Window
         PageScroll.ScrollToTop();
     }
 
-    private void DismissNotice(object sender, RoutedEventArgs e) => Notice.Visibility = Visibility.Collapsed;
+    private bool publishNotice;
+    private Action? noticePrimary;
+    private Action? noticeSecondary;
+
+    private void ResetNoticeActions()
+    {
+        publishNotice = false;
+        noticePrimary = noticeSecondary = null;
+        NoticeActions.Visibility = Visibility.Collapsed;
+    }
+
+    private void AskInNotice(string message, string action, Action primary,
+        string? alternative = null, Action? secondary = null, bool error = false)
+    {
+        if (closing || ConnectPage.Visibility != Visibility.Visible) return;
+        Notify(message, error);
+        publishNotice = true;
+        noticePrimary = primary;
+        noticeSecondary = secondary;
+        NoticePrimary.Content = action;
+        NoticeSecondary.Content = alternative;
+        NoticeSecondary.Visibility = secondary is null ? Visibility.Collapsed : Visibility.Visible;
+        NoticeActions.Visibility = Visibility.Visible;
+    }
+
+    private void RunNoticeAction(Action? action)
+    {
+        if (action is null || closing) return;
+        ResetNoticeActions();
+        Notice.Visibility = Visibility.Collapsed;
+        try { action(); }
+        catch (Exception error) { Notify(error.Message, true); }
+    }
+
+    private void ClickNoticePrimary(object sender, RoutedEventArgs e) => RunNoticeAction(noticePrimary);
+    private void ClickNoticeSecondary(object sender, RoutedEventArgs e) => RunNoticeAction(noticeSecondary);
+
+    private void DismissNotice(object sender, RoutedEventArgs e)
+    {
+        ResetNoticeActions();
+        Notice.Visibility = Visibility.Collapsed;
+    }
 
     private bool Confirm(string title, string message, string action = "确定")
         => new FormDialog(this, title, message, action).ShowDialog() == true;
@@ -200,7 +238,7 @@ public partial class MainWindow : Window
 
     private async Task SelectConfig(string path)
     {
-        var read = (await Checked(["config", "read"], path)).Json();
+        var read = (await Checked(["config", "read"], DefaultAwareConfig(path))).Json();
         if (config is not null && !string.Equals(config, path, StringComparison.OrdinalIgnoreCase))
             Target.Text = "";
         config = path;
@@ -267,7 +305,6 @@ public partial class MainWindow : Window
         TrustGrid.ItemsSource = trusted;
         accounts.RequireSuccess();
         existingShellIdentity = existingShellIdentity == true || identities.Length != 0 || trusted.Length != 0;
-        UpdateShellChoices();
     }
 
     private void ClearTree()
@@ -279,7 +316,6 @@ public partial class MainWindow : Window
         ResourceGrid.ItemsSource = null;
         ConfigSources.Text = "";
         freshDefaultShellProfile = false;
-        UpdateShellChoices();
     }
 
     private async Task RefreshTree()
@@ -307,7 +343,6 @@ public partial class MainWindow : Window
         ConfigSources.Text = string.Join(Environment.NewLine, tree.Rows("sources").Select(row => row.GetString()));
         freshDefaultShellProfile = WindowsShellPublication.IsFreshDefault(
             originalToml, tree.TryGetProperty("sources", out var sources) ? sources : default, config, defaultConfig);
-        UpdateShellChoices();
         if (tree.TryGetProperty("unavailable", out var unavailable) && unavailable.GetInt32() > 0)
             Notify($"有 {unavailable.GetInt32()} 个导入源无法读取。");
     }

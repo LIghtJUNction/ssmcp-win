@@ -21,35 +21,33 @@ public partial class MainWindow
         }
         catch (InvalidOperationException) { supportedShells = WindowsShells.None; }
         catch (System.ComponentModel.Win32Exception) { supportedShells = WindowsShells.None; }
-        if (!closing)
-            UpdateShellChoices();
     }
 
-    private void UpdateShellChoices()
+    private WindowsShells ShellPreferenceDefault() => savedShells ??
+        (freshDefaultShellProfile && existingShellIdentity == false ? WindowsShells.PowerShell : WindowsShells.None);
+
+    private WindowsShells SelectedShells() => supportedShells & (UseInput.IsChecked == true
+        ? savedShells.GetValueOrDefault() : ShellPreferenceDefault());
+
+    private void LoadShellPreferences()
     {
-        var initial = WindowsShellPublication.Initial(supportedShells, savedShells,
-            freshDefaultShellProfile && existingShellIdentity == false && UseInput.IsChecked != true);
-        WindowsShellPanel.Visibility = supportedShells == WindowsShells.None
-            ? Visibility.Collapsed : Visibility.Visible;
-        PublishCmd.Visibility = (supportedShells & WindowsShells.Cmd) != 0
-            ? Visibility.Visible : Visibility.Collapsed;
-        PublishPowerShell.Visibility = (supportedShells & WindowsShells.PowerShell) != 0
-            ? Visibility.Visible : Visibility.Collapsed;
-        PublishCmd.IsChecked = (initial & WindowsShells.Cmd) != 0;
-        PublishPowerShell.IsChecked = (initial & WindowsShells.PowerShell) != 0;
-        ArrangeStage();
+        var preference = ShellPreferenceDefault();
+        PreferPowerShell.IsChecked = preference.HasFlag(WindowsShells.PowerShell);
+        PreferCmd.IsChecked = preference.HasFlag(WindowsShells.Cmd);
     }
 
-    private WindowsShells ReviewedShells() => supportedShells & WindowsShellPublication.Choices(
-        PublishCmd.IsChecked == true, PublishPowerShell.IsChecked == true);
-
-    private void ChangeShellChoices(object sender, RoutedEventArgs e)
+    private void SaveShellPreferences(object sender, RoutedEventArgs e)
     {
-        savedShells = ReviewedShells() | (savedShells.GetValueOrDefault() & ~supportedShells);
-        try { shellPreference.Save(savedShells.Value); }
+        var chosen = WindowsShellPublication.Choices(PreferCmd.IsChecked == true, PreferPowerShell.IsChecked == true);
+        try
+        {
+            shellPreference.Save(chosen);
+            savedShells = chosen;
+            Notify("终端首选项已保存。已启动的线路不变。");
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Notify("未能保存命令选择；本次仍按当前勾选发布。", true);
+            Notify("未能保存终端首选项；原设置没有改变。", true);
         }
     }
 }

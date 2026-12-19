@@ -17,7 +17,7 @@ public partial class MainWindow
         if (e.Key != System.Windows.Input.Key.Enter || Target.IsDropDownOpen) return;
         e.Handled = true;
         // Enter in the address field alone must not start an opted-in shell publication.
-        if (ReviewedShells() != WindowsShells.None)
+        if (SelectedShells() != WindowsShells.None)
         {
             ConnectButton.Focus();
             return;
@@ -28,6 +28,7 @@ public partial class MainWindow
     private void ToggleOptions(object sender, RoutedEventArgs e)
     {
         bool show = OptionsPanel.Visibility != Visibility.Visible;
+        LaunchMenu.IsOpen = false;
         CheckLaunchButton.Content = "校验启动配置";
         OptionsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         UpdatePublishers();
@@ -55,7 +56,6 @@ public partial class MainWindow
             .Where(part => part.Length > 0));
         ResetButton.Visibility = LaunchSummary.Text.Length > 0
             ? Visibility.Visible : Visibility.Collapsed;
-        UpdateShellChoices();
     }
 
     private void UpdateTargets()
@@ -106,8 +106,25 @@ public partial class MainWindow
             var mode = LoginAuthorization.Mode(LoginMode.SelectedIndex);
             var identity = launch.Input is null
                 ? hosts.FirstOrDefault(host => host.Preferred == target)?.Target ?? target : target;
-            var args = WindowsShellPublication.Foreground(launch, target, mode, ReviewedShells(), supportedShells);
-            StartJob(new(target, args, launch.File, false, identity, launch.Input));
+            var ordinary = new PublisherJob(target,
+                WindowsShellPublication.Foreground(launch, target, mode, WindowsShells.None, supportedShells),
+                launch.File, false, identity, launch.Input);
+            var shells = SelectedShells();
+            if (shells == WindowsShells.None) { StartJob(ordinary); return; }
+            if (!WindowsShellPublication.SupportsOwnerAddress(target))
+            {
+                AskInNotice($"{target} 是配置别名。终端发布必须明确填写账号和中继（user@host）。",
+                    "本次仅发布配置资源", () => StartJob(ordinary));
+                return;
+            }
+            var terminal = new PublisherJob(target,
+                WindowsShellPublication.Foreground(launch, target, mode, shells, supportedShells),
+                launch.File, false, identity, launch.Input) { OrdinaryFallback = ordinary };
+            var names = string.Join("、", new[] { shells.HasFlag(WindowsShells.PowerShell) ? "PowerShell" : null,
+                shells.HasFlag(WindowsShells.Cmd) ? "CMD" : null }.Where(item => item is not null));
+            AskInNotice($"发布到 {target}：当前配置的资源，以及仅发布账号可用的 {names}。",
+                $"确认发布（含 {names}）", () => StartJob(terminal),
+                "本次仅发布配置资源", () => StartJob(ordinary));
         }
         catch (Exception error) { Notify(error.Message, true); }
     }
@@ -214,7 +231,10 @@ public partial class MainWindow
                 message => HandleEvent(job, message), captureOutput: false);
             string? shellFailure = !job.Cancelled && !job.Login && job.Args.Contains(WindowsShellPublication.PublishFlag)
                 ? WindowsShellPublication.ExplainPublicationFailure(result) : null;
-            if (!job.Cancelled && result.ExitCode != 0 && !authorization.OfType<TrustRequest>().Any(request => request.Job == job))
+            if (shellFailure is not null && job.OrdinaryFallback is { } ordinary &&
+                !authorization.OfType<TrustRequest>().Any(request => request.Job == job))
+                AskInNotice(shellFailure, "本次仅发布配置资源", () => StartJob(ordinary), error: true);
+            else if (!job.Cancelled && result.ExitCode != 0 && !authorization.OfType<TrustRequest>().Any(request => request.Job == job))
                 Notify(shellFailure ?? (result.Errors.Contains("this server does not support device-code login yet", StringComparison.Ordinal)
                     ? $"{job.Label} 不支持设备码登录。请选择浏览器授权，或请服务器管理员更新 Meter。"
                     : $"{job.Label} 已退出（{result.ExitCode}）。请查看活动日志。"), true);
@@ -588,6 +608,7 @@ public partial class MainWindow
 
 internal sealed class PublisherJob(string label, string[] args, string? config, bool login, string? identity, string? input = null, bool relayLogin = false)
 {
+    internal PublisherJob? OrdinaryFallback { get; init; }
     public Guid Key { get; } = Guid.NewGuid();
     public string? Input { get; } = input;
     public string Label { get; } = label;

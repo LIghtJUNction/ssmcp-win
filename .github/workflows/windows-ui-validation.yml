@@ -1,7 +1,7 @@
 name: Windows UI validation
 on:
   push:
-    branches: [main, verify/windows-gui-lifecycle-20261219]
+    branches: [main, verify/windows-gui-lifecycle-20261219, verify/windows-terminal-settings-20261219]
     paths:
       - src/**
       - tests/**

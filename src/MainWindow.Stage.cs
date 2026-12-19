@@ -38,19 +38,27 @@ public partial class MainWindow
 
     private void CloseTools()
     {
-        if (LaunchActions.Visibility == Visibility.Visible)
-            ToggleTools(this, new RoutedEventArgs());
+        LaunchMenu.IsOpen = false;
+        if (OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, new RoutedEventArgs());
     }
 
-    private void ToggleTools(object sender, RoutedEventArgs e)
+    private void ToggleTools(object sender, RoutedEventArgs e) => LaunchMenu.IsOpen = !LaunchMenu.IsOpen;
+
+    private void LaunchMenuOpened(object? sender, EventArgs e)
     {
-        bool show = LaunchActions.Visibility != Visibility.Visible;
-        if (!show && OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, e);
-        LaunchActions.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        ToolsButton.SetResourceReference(Control.ForegroundProperty, show ? "Accent" : "Muted");
-        ArrangeStage();
-        if (show) Reveal(LaunchActions);
-        else ToolsButton.Focus();
+        ToolsButton.SetResourceReference(Control.ForegroundProperty, "Accent");
+        LoginMode.Focus();
+    }
+
+    private void LaunchMenuClosed(object? sender, EventArgs e)
+        => ToolsButton.SetResourceReference(Control.ForegroundProperty, "Muted");
+
+    private void LaunchMenuKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Escape || LoginMode.IsDropDownOpen) return;
+        LaunchMenu.IsOpen = false;
+        ToolsButton.Focus();
+        e.Handled = true;
     }
 
     private void ArrangeStage()
@@ -67,8 +75,7 @@ public partial class MainWindow
         bool simple = !live && OptionsPanel.Visibility != Visibility.Visible &&
             AuthorizationBanner.Visibility != Visibility.Visible &&
             (activity.Count == 0 || Activity.Visibility != Visibility.Visible);
-        int reserved = (activity.Count > 0 ? 52 : 0) + (show && ResetButton.Visibility == Visibility.Visible ? 36 : 0)
-            + (show && WindowsShellPanel?.Visibility == Visibility.Visible ? 88 : 0);
+        int reserved = (activity.Count > 0 ? 52 : 0) + (show && ResetButton.Visibility == Visibility.Visible ? 36 : 0);
         Launcher.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         Mark.Visibility = simple ? Visibility.Visible : Visibility.Collapsed;
         Launcher.MaxWidth = simple ? 536 : 744;

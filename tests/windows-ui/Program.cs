@@ -110,6 +110,28 @@ internal static class Program
             Check(File.ReadAllText(Path.Combine(existing, NewConfig)) == "", "Preserve the user's explicit config");
             window.Close();
 
+            var unsupported = Path.Combine(root, "unsupported-shell-relay");
+            Directory.CreateDirectory(unsupported);
+            File.WriteAllText(Path.Combine(unsupported, "reject-owner-shell"), "");
+            window = Start(unsupported);
+            Click(Get<Button>(window, "ConnectButton"));
+            WaitFor(() => Get<TextBlock>(window, "NoticeText").Text.Contains("取消勾选 CMD 和 PowerShell", StringComparison.Ordinal));
+            Check(Get<TextBox>(window, "Activity").Text.Contains("Windows shell publishing requires", StringComparison.Ordinal),
+                "Retain the precise CLI diagnostic in the activity log");
+            Check(!Get<TextBox>(window, "Activity").Text.Contains("DO-NOT-LOG-DEVICE-CODE", StringComparison.Ordinal),
+                "Malformed authorization records must not echo device code in the activity log");
+            WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+            foreach (var shell in new[] { "PublishCmd", "PublishPowerShell" })
+            {
+                var option = Get<CheckBox>(window, shell);
+                option.IsChecked = false;
+                option.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }
+            Click(Get<Button>(window, "ConnectButton"));
+            Expect(unsupported, [Target]);
+            WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
+            window.Close();
+
             var legacy = Path.Combine(root, "legacy-cli");
             Directory.CreateDirectory(legacy);
             File.WriteAllText(Path.Combine(legacy, "legacy"), "");
@@ -254,6 +276,12 @@ internal static class Program
         {
             if (File.Exists(Path.Combine(root, "legacy"))) return 2;
             Console.WriteLine("""{"cmd":true,"powershell":true}""");
+        }
+        if (args.Contains("--windows-shell") && File.Exists(Path.Combine(root, "reject-owner-shell")))
+        {
+            Console.Error.WriteLine("ssmcp-event-v1 {\"device_code\":\"DO-NOT-LOG-DEVICE-CODE\"");
+            Console.Error.WriteLine("Error: Windows shell publishing requires authenticated owner-only relay execution");
+            return 1;
         }
         return 0;
     }

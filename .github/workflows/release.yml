@@ -17,6 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.package.outputs.version }}
     steps:

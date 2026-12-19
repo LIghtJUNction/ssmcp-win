@@ -5,8 +5,11 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Xml;
+using System.Xml.Linq;
 using Ssmcp.Windows;
 
 // Exercise the real WPF buttons and Process.Start against a fixture executable, never a real relay.
@@ -22,10 +25,19 @@ internal static class Program
         if (string.Equals(Path.GetFileName(Environment.ProcessPath), "ssmcp.exe", StringComparison.OrdinalIgnoreCase))
             return FakeCli(args);
 
-        var app = new App();
-        app.InitializeComponent();
-        app.StartupUri = null; // The fixture supplies its own isolated windows.
-        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        // Use the production resource declarations without giving the test app a StartupUri.
+        using (var reader = XmlReader.Create(Path.Combine(AppContext.BaseDirectory, "Fixture.App.xaml"),
+            new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+        {
+            var source = XElement.Load(reader);
+            XNamespace ns = source.Name.Namespace;
+            var styles = source.Element(ns + "Application.Resources")
+                ?? throw new InvalidOperationException("The Windows app has no resource declarations.");
+            var dictionary = new XElement(ns + "ResourceDictionary",
+                source.Attributes().Where(a => a.IsNamespaceDeclaration), styles.Nodes());
+            app.Resources = (ResourceDictionary)XamlReader.Parse(dictionary.ToString(SaveOptions.DisableFormatting));
+        }
         return app.Dispatcher.Invoke(RunWindowsChecks, DispatcherPriority.Normal);
     }
 

@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Ssmcp.Windows.csproj"/>
+    <None Include="../../src/App.xaml" Link="Fixture.App.xaml" TargetPath="Fixture.App.xaml" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

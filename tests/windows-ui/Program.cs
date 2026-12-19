@@ -79,23 +79,31 @@ internal static class Program
             Page("Resources");
             Check(Get<CheckBox>(window, "PreferPowerShell").IsChecked == true &&
                   Get<CheckBox>(window, "PreferCmd").IsChecked == false, "Fresh profile defaults only to PowerShell");
+            Check(!File.Exists(Path.Combine(fresh, NewConfig)), "The default recommendation is read-only until saved");
+            Click(Get<Button>(window, "SaveShellPreferencesButton"));
+            WaitFor(() => File.Exists(Path.Combine(fresh, NewConfig)) &&
+                File.ReadAllText(Path.Combine(fresh, NewConfig)) == Policy(false, true) && !Busy(window));
+            Check(!Invocations(fresh).Any(Launch), "Saving default PowerShell must not publish it");
             Get<CheckBox>(window, "PreferCmd").IsChecked = true;
             Click(Get<Button>(window, "SaveShellPreferencesButton"));
-            Check(File.ReadAllText(Path.Combine(fresh, "shell-choice")) == "3", "Stored both explicit terminal choices");
+            WaitFor(() => File.ReadAllText(Path.Combine(fresh, NewConfig)) == Policy(true, true) && !Busy(window));
             Page("Connect");
             Get<ComboBox>(window, "LoginMode").SelectedIndex = 1;
             Click(Get<Button>(window, "ConnectButton"));
+            WaitFor(() => Get<Button>(window, "NoticePrimary").IsVisible);
             Check(!Invocations(fresh).Any(Launch), "Terminal runs only after an explicit publish review");
             Click(Get<Button>(window, "NoticePrimary"));
-            Expect(fresh, ["--windows-shell", "cmd", "--windows-shell", "powershell", Target, "--device-code"]);
+            Expect(fresh, ["--windows-config-shell", "cmd", "--windows-config-shell", "powershell", Target, "--device-code"]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             Page("Resources");
             Get<CheckBox>(window, "PreferCmd").IsChecked = false;
             Click(Get<Button>(window, "SaveShellPreferencesButton"));
+            WaitFor(() => File.ReadAllText(Path.Combine(fresh, NewConfig)) == Policy(false, true) && !Busy(window));
             Page("Connect");
             Click(Get<Button>(window, "PublishOnlyButton"));
+            WaitFor(() => Get<Button>(window, "NoticePrimary").IsVisible);
             Click(Get<Button>(window, "NoticePrimary"));
-            Expect(fresh, ["--windows-shell", "powershell", Target, "--device-code"]);
+            Expect(fresh, ["--windows-config-shell", "powershell", Target, "--device-code"]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             Click(Get<Button>(window, "CheckLaunchButton"));
             Expect(fresh, ["--check-config"]);
@@ -109,12 +117,20 @@ internal static class Program
             Authorize(window, "LoginButton", "保存发布授权");
             Expect(fresh, ["login", Target, "--device-code"]);
             WaitFor(() => Get<Button>(window, "RelayLoginButton").IsEnabled);
-            Check(!File.Exists(Path.Combine(fresh, NewConfig)), "UI never changes the CLI's config");
+            Check(!File.Exists(Path.Combine(fresh, "shell-choice")), "There is no shadow preference");
             window.Close();
 
             window = Start(fresh);
-            Check(File.ReadAllText(Path.Combine(fresh, "shell-choice")) == "2",
-                "CMD opt-out is durable across restart");
+            var resources = Get<Button>(window, "MenuButton").ContextMenu.Items.OfType<MenuItem>()
+                .Single(item => Equals(item.Tag, "Resources"));
+            resources.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(Get<CheckBox>(window, "PreferPowerShell").IsChecked == true &&
+                  Get<CheckBox>(window, "PreferCmd").IsChecked == false,
+                "CMD opt-out survives restart by reading TOML");
+            File.WriteAllText(Path.Combine(fresh, NewConfig), Policy(false, false));
+            Click(Get<Button>(window, "RefreshButton"));
+            WaitFor(() => !Busy(window) && Get<CheckBox>(window, "PreferPowerShell").IsChecked == false);
+            Check(Get<CheckBox>(window, "PreferCmd").IsChecked == false, "An external TOML opt-out refreshes Resources");
             window.Close();
 
             var existing = Path.Combine(root, "existing-empty-cli-config");
@@ -130,8 +146,10 @@ internal static class Program
             var unsupported = Path.Combine(root, "unsupported-shell-relay");
             Directory.CreateDirectory(unsupported);
             File.WriteAllText(Path.Combine(unsupported, "reject-owner-shell"), "");
+            File.WriteAllText(Path.Combine(unsupported, NewConfig), Policy(false, true));
             window = Start(unsupported);
             Click(Get<Button>(window, "ConnectButton"));
+            WaitFor(() => Get<Button>(window, "NoticePrimary").IsVisible);
             Click(Get<Button>(window, "NoticePrimary"));
             WaitFor(() => Get<TextBlock>(window, "NoticeText").Text.Contains("该中继不支持", StringComparison.Ordinal));
             Check(Get<TextBox>(window, "Activity").Text.Contains("Windows shell publishing requires", StringComparison.Ordinal),
@@ -152,6 +170,8 @@ internal static class Program
             window = Start(legacy, oldCli: true);
             Check(window.FindName("WindowsShellPanel") is null,
                 "The old CLI also has no settings card on Home.");
+            Check(!Get<Button>(window, "SaveShellPreferencesButton").IsEnabled &&
+                !File.Exists(Path.Combine(legacy, NewConfig)), "Old CLI cannot write the new schema");
             Click(Get<Button>(window, "ConnectButton"));
             Expect(legacy, [Target]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
@@ -244,6 +264,7 @@ internal static class Program
             var fixture = Path.Combine(root, entry + "-lifecycle");
             Directory.CreateDirectory(fixture);
             File.WriteAllText(Path.Combine(fixture, "fixture.publish"), "");
+            File.WriteAllText(Path.Combine(fixture, NewConfig), Policy(false, true));
             var window = Start(fixture);
             try
             {
@@ -252,6 +273,7 @@ internal static class Program
                 {
                     File.Delete(Path.Combine(fixture, "fixture.pid"));
                     Click(Get<Button>(window, entry));
+                    WaitFor(() => Get<Button>(window, "NoticePrimary").IsVisible);
                     Click(Get<Button>(window, "NoticePrimary"));
                     WaitFor(() => grid.Items.Count == 1);
                     int pid = ActiveFixturePid(fixture);
@@ -444,15 +466,16 @@ internal static class Program
         foreach (var record in Directory.EnumerateFiles(root, "*.call"))
             File.Delete(record);
         Environment.SetEnvironmentVariable(FixtureRoot, root);
-        var window = (MainWindow)Activator.CreateInstance(typeof(MainWindow),
-            BindingFlags.Instance | BindingFlags.NonPublic, null, [Path.Combine(root, "shell-choice")], null)!;
+        var window = new MainWindow();
         window.Show();
         WaitFor(() => Invocations(root).Any(a => a.SequenceEqual(["--windows-shells-capabilities"])));
-        var field = typeof(MainWindow).GetField("busy", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        WaitFor(() => !(bool)field.GetValue(window)!);
+        WaitFor(() => !Busy(window));
         Get<ComboBox>(window, "Target").Text = Target;
         return window;
     }
+
+    private static bool Busy(MainWindow window) =>
+        (bool)typeof(MainWindow).GetField("busy", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
 
     private static void CheckMissingDefaultConfig(string root)
     {
@@ -653,6 +676,9 @@ internal static class Program
         finally { window.Close(); }
     }
 
+    private static string Policy(bool cmd, bool powershell) =>
+        $"[windows_terminal]\ncmd = {cmd.ToString().ToLowerInvariant()}\npowershell = {powershell.ToString().ToLowerInvariant()}\n";
+
     private static bool Launch(string[] args) =>
         args.Contains(Target) || args.Contains("--background");
 
@@ -674,6 +700,11 @@ internal static class Program
             ? Path.Combine(root, ".ssmcp", NewConfig) : Path.Combine(root, NewConfig);
         bool explicitPath = arguments.Length >= 2 && arguments[0] == "-F";
         string[] args = explicitPath ? arguments[2..] : arguments;
+        if (explicitPath) config = arguments[1];
+        var contentsBefore = File.Exists(config) ? File.ReadAllText(config) : null;
+        bool cmd = contentsBefore?.Contains("cmd = true", StringComparison.Ordinal) == true;
+        bool powershell = contentsBefore?.Contains("powershell = true", StringComparison.Ordinal) == true;
+        bool typed = !File.Exists(Path.Combine(root, "legacy"));
         if (explicitPath && args.SequenceEqual(["config", "validate"]) && !File.Exists(arguments[1]))
         {
             Console.Error.WriteLine("Configuration path does not exist.");
@@ -704,11 +735,26 @@ internal static class Program
             File.WriteAllText(Path.Combine(root, "fixture.resource.tmp"), Console.ReadLine()!);
             File.Move(Path.Combine(root, "fixture.resource.tmp"), Path.Combine(root, "fixture.resource"));
         }
+        else if (args.SequenceEqual(["config", "terminal"]))
+        {
+            if (!typed) return 3;
+            using var request = JsonDocument.Parse(Console.ReadLine()!);
+            var policy = request.RootElement;
+            if (policy.GetProperty("revision").GetString() != "fixture") return 4;
+            Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+            File.WriteAllText(config, Policy(policy.GetProperty("cmd").GetBoolean(), policy.GetProperty("powershell").GetBoolean()));
+        }
         else if (args.SequenceEqual(["config", "tree"])) Console.WriteLine(JsonSerializer.Serialize(new
         {
             sources = new[] { Path.GetDirectoryName(config) + "/" + Path.GetFileName(config) }, revision = "fixture", shared = Array.Empty<object>(),
             hosts = Array.Empty<object>(),
-            capabilities = new { atomic_resource_mount = File.Exists(Path.Combine(root, "atomic-resource-supported")) },
+            capabilities = new { windows_terminal_config = typed,
+                atomic_resource_mount = File.Exists(Path.Combine(root, "atomic-resource-supported")) },
+            windows_terminal = new {
+                effective = new { cmd, powershell }, editable = typed,
+                source_file = contentsBefore?.Contains("[windows_terminal]", StringComparison.Ordinal) == true ? config : null,
+                fresh_default_available = contentsBefore is null
+            },
             resources = File.Exists(Path.Combine(root, "resources.json"))
                 ? JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(root, "resources.json")))
                 : JsonSerializer.SerializeToElement(Array.Empty<object>()),
@@ -733,9 +779,9 @@ internal static class Program
             Console.Error.Flush();
             return WaitForFixtureExit(root);
         }
-        if (args.Contains("--windows-shell") && File.Exists(Path.Combine(root, "fixture.publish")))
+        if (args.Contains("--windows-config-shell") && File.Exists(Path.Combine(root, "fixture.publish")))
             return WaitForFixtureExit(root);
-        if (args.Contains("--windows-shell") && File.Exists(Path.Combine(root, "reject-owner-shell")))
+        if (args.Contains("--windows-config-shell") && File.Exists(Path.Combine(root, "reject-owner-shell")))
         {
             Console.Error.WriteLine("ssmcp-event-v1 {\"device_code\":\"DO-NOT-LOG-DEVICE-CODE\"");
             Console.Error.WriteLine("Error: Windows shell publishing requires authenticated owner-only relay execution");

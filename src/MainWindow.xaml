@@ -418,13 +418,15 @@
                                     <TextBlock Text="保存后只影响新的发布线路。终端不会自动共享；开始发布时可仅发布资源。"
                                                Margin="0,4,0,8" TextWrapping="Wrap" Style="{StaticResource Secondary}"/>
                                     <WrapPanel>
-                                        <CheckBox x:Name="PreferPowerShell" Content="PowerShell（默认）" Margin="0,7,18,7"
+                                        <CheckBox x:Name="PreferPowerShell" Content="PowerShell" Margin="0,7,18,7"
                                                   Foreground="{DynamicResource Text}"/>
                                         <CheckBox x:Name="PreferCmd" Content="CMD" Margin="0,7,18,7"
                                                   Foreground="{DynamicResource Text}"/>
-                                        <Button x:Name="SaveShellPreferencesButton" Content="保存终端首选项"
+                                        <Button x:Name="SaveShellPreferencesButton" Content="写入配置"
                                                 Click="SaveShellPreferences" Style="{StaticResource Action}"/>
                                     </WrapPanel>
+                                    <TextBlock x:Name="ShellConfigStatus" Margin="0,4,0,0"
+                                               TextWrapping="Wrap" Style="{StaticResource Secondary}"/>
                                 </StackPanel>
                                 <Grid>
                                     <DataGrid x:Name="ResourceGrid" Style="{StaticResource Table}" MinHeight="94" MaxHeight="290" AutomationProperties.Name="本地资源列表">

@@ -31,12 +31,8 @@ public partial class MainWindow : Window
     private bool busy;
     private bool closing;
 
-    public MainWindow() : this(WindowsShellPreference.DefaultPath()) { }
-
-    internal MainWindow(string? shellPreferenceFile)
+    public MainWindow()
     {
-        shellPreference = new WindowsShellPreference(shellPreferenceFile);
-        savedShells = shellPreference.Read();
         InitializeComponent();
         DeviceTitle.Text = Environment.MachineName;
         Strip.Replayed += DisplayMoment;
@@ -305,7 +301,6 @@ public partial class MainWindow : Window
             .Select(parts => new TrustRow(parts[0], parts[1])).ToArray();
         TrustGrid.ItemsSource = trusted;
         accounts.RequireSuccess();
-        existingShellIdentity = existingShellIdentity == true || identities.Length != 0 || trusted.Length != 0;
     }
 
     private void ClearTree()
@@ -317,7 +312,7 @@ public partial class MainWindow : Window
         MountGrid.ItemsSource = null;
         ResourceGrid.ItemsSource = null;
         ConfigSources.Text = "";
-        freshDefaultShellProfile = false;
+        ReadShellConfig(default);
     }
 
     private async Task RefreshTree()
@@ -351,8 +346,7 @@ public partial class MainWindow : Window
             row.TryGetProperty("mount_source", out var mountSource) ? (true, mountSource.ValueKind == JsonValueKind.String ? mountSource.GetString() : null) : default)).ToArray();
         FilterResources(this, null);
         ConfigSources.Text = string.Join(Environment.NewLine, tree.Rows("sources").Select(row => row.GetString()));
-        freshDefaultShellProfile = WindowsShellPublication.IsFreshDefault(
-            originalToml, tree.TryGetProperty("sources", out var sources) ? sources : default, config, defaultConfig);
+        ReadShellConfig(tree);
         if (tree.TryGetProperty("unavailable", out var unavailable) && unavailable.GetInt32() > 0)
             Notify($"有 {unavailable.GetInt32()} 个导入源无法读取。");
     }

@@ -17,6 +17,7 @@ internal static class WindowsShellPublication
     // A leading flag cannot be interpreted as a configured publisher alias by older CLI builds.
     internal const string CapabilityFlag = "--windows-shells-capabilities";
     internal const string PublishFlag = "--windows-shell";
+    internal const string ConfiguredPublishFlag = "--windows-config-shell";
 
     internal static string? ExplainPublicationFailure(CliResult result)
     {
@@ -65,17 +66,6 @@ internal static class WindowsShellPublication
         (cmd ? WindowsShells.Cmd : WindowsShells.None) |
         (powerShell ? WindowsShells.PowerShell : WindowsShells.None);
 
-    internal static WindowsShells Initial(WindowsShells available,
-        WindowsShells? preference, bool cleanDefaultProfile) =>
-        available & (preference ?? (cleanDefaultProfile ? WindowsShells.PowerShell : WindowsShells.None));
-
-    internal static bool IsFreshDefault(string? originalToml, JsonElement sources, string? selected, string? defaultPath) =>
-        originalToml is null && selected is not null && defaultPath is not null
-        && string.Equals(selected, defaultPath, StringComparison.OrdinalIgnoreCase)
-        && sources.ValueKind == JsonValueKind.Array && sources.GetArrayLength() == 1
-        && sources[0].ValueKind == JsonValueKind.String
-        && SameLocalPath(sources[0].GetString(), defaultPath);
-
     internal static bool SameLocalPath(string? left, string? right)
     {
         if (left is null || right is null || !Path.IsPathFullyQualified(left) || !Path.IsPathFullyQualified(right)) return false;
@@ -90,69 +80,17 @@ internal static class WindowsShellPublication
     }
 
     internal static string[] Foreground(LaunchConfig launch, string target, LoginModeChoice mode,
-        WindowsShells selected, WindowsShells available)
+        WindowsShells selected, WindowsShells available, bool configured = false)
     {
+        var flag = configured ? ConfiguredPublishFlag : PublishFlag;
         var shells = new List<string>();
         selected &= available;
         if (selected != WindowsShells.None && !SupportsOwnerAddress(target))
             throw new InvalidOperationException("发布 Windows 命令时请填写完整的 user@host。");
         if ((selected & WindowsShells.Cmd) != 0)
-            shells.AddRange([PublishFlag, "cmd"]);
+            shells.AddRange([flag, "cmd"]);
         if ((selected & WindowsShells.PowerShell) != 0)
-            shells.AddRange([PublishFlag, "powershell"]);
+            shells.AddRange([flag, "powershell"]);
         return LoginAuthorization.Publish([.. launch.Flags, .. shells], target, mode);
-    }
-}
-
-// This app preference records user intent; it never changes the shared CLI config or adds a mount.
-internal sealed class WindowsShellPreference(string? file)
-{
-    internal static string? DefaultPath()
-    {
-        var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return string.IsNullOrEmpty(root) ? null : Path.Combine(root, "ssmcp-win", "shell-publish-v1");
-    }
-
-    internal WindowsShells? Read()
-    {
-        if (file is null)
-            return WindowsShells.None;
-        try
-        {
-            using var input = File.OpenRead(file);
-            var preference = input.ReadByte();
-            return input.ReadByte() == -1 && preference is >= '0' and <= '3'
-                ? (WindowsShells)(preference - '0') : WindowsShells.None;
-        }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
-        catch (IOException) { return WindowsShells.None; }
-        catch (UnauthorizedAccessException) { return WindowsShells.None; }
-    }
-
-    internal void Save(WindowsShells selection)
-    {
-        if (file is null)
-            throw new IOException("找不到用户应用数据目录。");
-        var directory = Path.GetDirectoryName(file)!;
-        Directory.CreateDirectory(directory);
-        var temporary = Path.Combine(directory, Path.GetRandomFileName());
-        // Use an adjacent exclusive file so updates do not expose a partial preference.
-        bool created = false;
-        try
-        {
-            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                created = true;
-                output.WriteByte((byte)('0' + (int)(selection & WindowsShells.Both)));
-                output.Flush(flushToDisk: true);
-            }
-            File.Move(temporary, file, overwrite: true);
-        }
-        finally
-        {
-            if (created)
-                File.Delete(temporary);
-        }
     }
 }

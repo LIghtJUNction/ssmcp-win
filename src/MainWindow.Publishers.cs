@@ -11,6 +11,7 @@ public partial class MainWindow
     private readonly Queue<ActivityLine> activity = [];
     private Guid? inspectedJob;
     private int activitySize;
+    private bool readingPublishPolicy;
 
     private void TargetKey(object sender, System.Windows.Input.KeyEventArgs e)
     {
@@ -96,12 +97,23 @@ public partial class MainWindow
                 CheckLaunchButton.Content = "校验通过";
         });
 
-    private void StartPublisher(object sender, RoutedEventArgs e)
+    private async void StartPublisher(object sender, RoutedEventArgs e)
     {
+        if (busy || closing || readingPublishPolicy) return;
+        readingPublishPolicy = true;
         try
         {
             var target = RequireTarget(Target.Text);
             var launch = CurrentLaunch();
+            var stablePath = config;
+            if (launch.Input is null && launch.Flags.Length == 0)
+            {
+                var tree = (await ConfigCommand(["config", "tree"])).Json();
+                if (closing || !WindowsShellPublication.SameLocalPath(config, stablePath) || Target.Text.Trim() != target) return;
+                ReadShellConfig(tree);
+                var current = CurrentLaunch();
+                if (current.Input != launch.Input || current.Flags.Length != 0) return;
+            }
             var mode = LoginAuthorization.Mode(LoginMode.SelectedIndex);
             var identity = launch.Input is null
                 ? hosts.FirstOrDefault(host => host.Preferred == target)?.Target ?? target : target;
@@ -117,15 +129,25 @@ public partial class MainWindow
                 return;
             }
             var terminal = new PublisherJob(target,
-                WindowsShellPublication.Foreground(launch, target, mode, shells, supportedShells),
+                WindowsShellPublication.Foreground(launch, target, mode, shells, supportedShells, configured: true),
                 launch.File, false, identity, launch.Input) { OrdinaryFallback = ordinary };
             var names = string.Join("、", new[] { shells.HasFlag(WindowsShells.PowerShell) ? "PowerShell" : null,
                 shells.HasFlag(WindowsShells.Cmd) ? "CMD" : null }.Where(item => item is not null));
             AskInNotice($"发布到 {target}：当前配置的资源，以及仅发布账号可用的 {names}。",
-                $"确认发布（含 {names}）", () => StartJob(terminal),
+                $"确认发布（含 {names}）", () =>
+                {
+                    if (!WindowsShellPublication.SameLocalPath(config, stablePath) || UseInput.IsChecked == true
+                        || LaunchConfig.Lines(Overrides.Text).Length != 0)
+                    {
+                        Notify("发布配置已切换；请重新选择发布。", true);
+                        return;
+                    }
+                    StartJob(terminal);
+                },
                 "本次仅发布配置资源", () => StartJob(ordinary));
         }
         catch (Exception error) { Notify(error.Message, true); }
+        finally { readingPublishPolicy = false; }
     }
 
     private void StartBackground(object sender, RoutedEventArgs e)
@@ -228,7 +250,7 @@ public partial class MainWindow
             Log(job, job.Login ? "授权中" : "正在连接");
             var result = await cli.ReadAsync(process, job.Input, line => Log(job, line),
                 message => HandleEvent(job, message), captureOutput: false);
-            string? shellFailure = !job.Cancelled && !job.Login && job.Args.Contains(WindowsShellPublication.PublishFlag)
+            string? shellFailure = !job.Cancelled && !job.Login && job.Args.Contains(WindowsShellPublication.ConfiguredPublishFlag)
                 ? WindowsShellPublication.ExplainPublicationFailure(result) : null;
             if (shellFailure is not null && job.OrdinaryFallback is { } ordinary &&
                 !authorization.OfType<TrustRequest>().Any(request => request.Job == job))
@@ -361,7 +383,12 @@ public partial class MainWindow
                 && trust.Authority == request.Authority && trust.Fingerprint == request.Fingerprint);
             UpdateAuthorization();
             if (request.Job.Process is not { HasExited: false } && !request.Job.Cancelled)
-                StartJob(request.Job.Restart());
+            {
+                if (request.Job.Args.Contains(WindowsShellPublication.ConfiguredPublishFlag))
+                    Notify("服务器身份已确认。请重新选择发布并核对当前终端设置。");
+                else
+                    StartJob(request.Job.Restart());
+            }
             await RefreshIdentity();
         });
 

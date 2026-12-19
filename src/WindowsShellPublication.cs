@@ -18,6 +18,22 @@ internal static class WindowsShellPublication
     internal const string CapabilityFlag = "--windows-shells-capabilities";
     internal const string PublishFlag = "--windows-shell";
 
+    internal static string? ExplainPublicationFailure(CliResult result)
+    {
+        const string ownerOnly = "Windows shell publishing requires authenticated owner-only relay execution";
+        if (result.ExitCode == 0)
+            return null;
+        using var lines = new StringReader(result.Errors);
+        while (lines.ReadLine() is { } line)
+        {
+            string diagnostic = line.Trim();
+            if (diagnostic == ownerOnly || diagnostic == "Error: " + ownerOnly ||
+                diagnostic == "Error: \"" + ownerOnly + "\"" || diagnostic == "ssmcp: " + ownerOnly)
+                return "该中继不支持所选的 Windows 终端授权模式。取消勾选 CMD 和 PowerShell 后，可以继续发布普通资源。";
+        }
+        return null;
+    }
+
     internal static WindowsShells Capabilities(CliResult result)
     {
         if (result.ExitCode != 0)

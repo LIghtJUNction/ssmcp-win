@@ -208,13 +208,15 @@ public partial class MainWindow
             Log(job, job.Login ? "授权中" : "正在连接");
             var result = await cli.ReadAsync(process, job.Input, line => Log(job, line),
                 message => HandleEvent(job, message), captureOutput: false);
+            string? shellFailure = !job.Cancelled && !job.Login && job.Args.Contains(WindowsShellPublication.PublishFlag)
+                ? WindowsShellPublication.ExplainPublicationFailure(result) : null;
             if (!job.Cancelled && result.ExitCode != 0 && !authorization.OfType<TrustRequest>().Any(request => request.Job == job))
-                Notify(result.Errors.Contains("this server does not support device-code login yet", StringComparison.Ordinal)
+                Notify(shellFailure ?? (result.Errors.Contains("this server does not support device-code login yet", StringComparison.Ordinal)
                     ? $"{job.Label} 不支持设备码登录。请选择浏览器授权，或请服务器管理员更新 Meter。"
-                    : $"{job.Label} 已退出（{result.ExitCode}）。请查看活动日志。", true);
+                    : $"{job.Label} 已退出（{result.ExitCode}）。请查看活动日志。"), true);
             else if (!job.Cancelled && job.Login && result.ExitCode == 0)
                 Notify(job.RelayLogin ? $"{job.Label} 已保存中继访问授权。" : $"{job.Label} 已保存发布授权。");
-            Log(job, job.Cancelled ? "已停止" : $"进程已退出（{result.ExitCode}）");
+            Log(job, job.Cancelled ? "已停止" : shellFailure ?? $"进程已退出（{result.ExitCode}）");
         }
         catch (Exception error) { Notify(error.Message, true); }
         finally

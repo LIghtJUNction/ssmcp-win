@@ -114,7 +114,7 @@ internal sealed class Cli
                         if (message.RootElement.ValueKind == JsonValueKind.Object)
                             onEvent(message.RootElement);
                     }
-                    catch (JsonException) { log?.Invoke(line); }
+                    catch (JsonException) { log?.Invoke("忽略无法读取的 CLI 事件。"); }
                 }
                 continue;
             }

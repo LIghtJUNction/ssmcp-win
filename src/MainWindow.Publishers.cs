@@ -51,7 +51,7 @@ public partial class MainWindow
         if (inline && sender == UseInput) RevealOptions();
         int count = LaunchConfig.Lines(Overrides.Text).Length;
         var source = inline ? "独立 TOML" : LaunchToml.Text.Length > 0 ? "当前文件 · TOML 草稿未启用" : "";
-        string mode = LoginMode.SelectedIndex switch { 1 => "设备码授权", 2 => "浏览器授权", _ => "" };
+        string mode = LoginMode.SelectedIndex switch { 1 => "设备码授权", 2 => "手机确认", 3 => "浏览器授权", _ => "" };
         LaunchSummary.Text = string.Join("  ·  ", new[] { mode, source, count > 0 ? $"{count} 项覆盖" : "" }
             .Where(part => part.Length > 0));
         ResetButton.Visibility = LaunchSummary.Text.Length > 0
@@ -177,7 +177,7 @@ public partial class MainWindow
         ComboBox? mode = null;
         if (!relay)
         {
-            mode = dialog.Choices("授权方式", new[] { "自动", "设备码", "本机浏览器" });
+            mode = dialog.Choices("授权方式", new[] { "自动", "设备码", "手机确认", "本机浏览器" });
             mode.SelectedIndex = (int)LoginAuthorization.Mode(LoginMode.SelectedIndex);
         }
         if (dialog.ShowDialog() != true) return;
@@ -294,7 +294,7 @@ public partial class MainWindow
                     authorization.Add(new TrustRequest(job, authority, fingerprint));
                 UpdateAuthorization();
                 break;
-            case "device_code" or "browser_authorization"
+            case "device_code" or "mobile_confirmation" or "browser_authorization"
                 when LoginPrompt.FromEvent(message, DateTimeOffset.UtcNow) is { } prompt:
                 authorization.RemoveAll(request => request is OAuthRequest && request.Job == job);
                 authorization.Add(new OAuthRequest(job, prompt));
@@ -329,8 +329,8 @@ public partial class MainWindow
         if (next is not null)
             Dispatcher.InvokeAsync(() => AuthorizationBanner.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
         ReviewTrustButton.Visibility = next is TrustRequest ? Visibility.Visible : Visibility.Collapsed;
-        OpenDeviceButton.Visibility = next is OAuthRequest ? Visibility.Visible : Visibility.Collapsed;
-        CopyCodeButton.Visibility = next is OAuthRequest { Prompt.Code: not null } ? Visibility.Visible : Visibility.Collapsed;
+        OpenDeviceButton.Visibility = next is OAuthRequest oauth && !oauth.Job.Args.Contains("--mobile") ? Visibility.Visible : Visibility.Collapsed;
+        CopyCodeButton.Visibility = next is OAuthRequest oauth && !oauth.Job.Args.Contains("--mobile") && oauth.Prompt.Code is not null ? Visibility.Visible : Visibility.Collapsed;
         CopyLinkButton.Visibility = CopyCodeButton.Visibility;
         switch (next)
         {
@@ -340,11 +340,14 @@ public partial class MainWindow
                 break;
             case OAuthRequest oauth:
                 var prompt = oauth.Prompt;
-                AuthorizationTitle.Text = prompt.Code is null ? "等待浏览器授权" : $"设备码  {prompt.Code}";
+                bool mobile = oauth.Job.Args.Contains("--mobile");
+                AuthorizationTitle.Text = mobile ? "等待手机确认" : prompt.Code is null ? "等待浏览器授权" : $"设备码  {prompt.Code}";
                 CopyLinkButton.Content = prompt.HasCompleteDeviceLink ? "复制完整授权链接" : "复制授权页面";
-                string instruction = prompt.Code is null ? "" : prompt.HasCompleteDeviceLink
-                    ? "\n在手机上优先粘贴完整授权链接；手动输入设备码时，必须使用上方授权页，不可换用其他中继。"
-                    : "\n打开上方授权页并输入设备码；不可换用其他中继。";
+                string instruction = mobile
+                    ? "\n已向 SSMCP Android 发送审批通知，请在手机上核对设备并批准。"
+                    : prompt.Code is null ? "" : prompt.HasCompleteDeviceLink
+                        ? "\n在手机上优先粘贴完整授权链接；手动输入设备码时，必须使用上方授权页，不可换用其他中继。"
+                        : "\n打开上方授权页并输入设备码；不可换用其他中继。";
                 string relay = prompt.Relay is null ? "" : $"连接目标：{prompt.Relay.GetLeftPart(UriPartial.Authority)}\n";
                 AuthorizationDetail.Text = $"签发授权页：{prompt.Url.GetLeftPart(UriPartial.Path)}\n{relay}{oauth.Job.Label} · {prompt.ExpiresAt.LocalDateTime:HH:mm:ss} 到期{instruction}";
                 break;

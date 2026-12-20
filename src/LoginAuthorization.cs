@@ -6,6 +6,7 @@ internal enum LoginModeChoice
 {
     Automatic,
     DeviceCode,
+    MobileConfirm,
     Browser,
 }
 
@@ -14,13 +15,15 @@ internal static class LoginAuthorization
     public static LoginModeChoice Mode(int index) => index switch
     {
         1 => LoginModeChoice.DeviceCode,
-        2 => LoginModeChoice.Browser,
+        2 => LoginModeChoice.MobileConfirm,
+        3 => LoginModeChoice.Browser,
         _ => LoginModeChoice.Automatic,
     };
 
     private static string[] Flags(LoginModeChoice mode) => mode switch
     {
         LoginModeChoice.DeviceCode => ["--device-code"],
+        LoginModeChoice.MobileConfirm => ["--mobile"],
         LoginModeChoice.Browser => ["--browser"],
         _ => [],
     };
@@ -45,7 +48,7 @@ internal sealed record LoginPrompt(Uri Url, DateTimeOffset ExpiresAt, string? Co
         if (message.ValueKind != JsonValueKind.Object)
             return null;
         string? kind = message.Text("type");
-        if (kind is not ("device_code" or "browser_authorization")
+        if (kind is not ("device_code" or "mobile_confirmation" or "browser_authorization")
             || !Uri.TryCreate(message.Text("url"), UriKind.Absolute, out var url)
             || url.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(url.UserInfo)
             || !string.IsNullOrEmpty(url.Fragment)
@@ -55,7 +58,7 @@ internal sealed record LoginPrompt(Uri Url, DateTimeOffset ExpiresAt, string? Co
             return null;
         string? code = null;
         Uri? relay = null;
-        if (kind == "device_code")
+        if (kind is "device_code" or "mobile_confirmation")
         {
             code = message.Text("code");
             // The CLI validates the verification URL against the authorized issuer.

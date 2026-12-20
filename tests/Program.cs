@@ -81,23 +81,27 @@ Check(LoginAuthorization.Publish(["--set", "publisher_name=test"], "demo@relay.e
     "Publishing must preserve configuration arguments and use device-code mode");
 Check(LoginAuthorization.Login("demo", LoginAuthorization.Mode(0)).SequenceEqual(["login", "demo"]),
     "Keep automatic login on old relays");
-Check(LoginAuthorization.Login("demo", LoginAuthorization.Mode(2)).SequenceEqual(["login", "demo", "--browser"]),
+Check(LoginAuthorization.Login("demo", LoginAuthorization.Mode(2)).SequenceEqual(["login", "demo", "--mobile"]),
+    "Mobile confirmation uses the bundled CLI mobile mode");
+Check(LoginAuthorization.Login("demo", LoginAuthorization.Mode(3)).SequenceEqual(["login", "demo", "--browser"]),
     "Keep browser login available");
 
 var now = new DateTimeOffset(2026, 12, 18, 0, 0, 0, TimeSpan.Zero);
 const string eventPrefix = "ssmcp-event-v1 ";
 const string device = """{"type":"device_code","relay":"https://relay.example","code":"TEST-42","url":"https://relay.example/device?user_code=TEST-42","expires_in":120}""";
+const string mobile = """{"type":"mobile_confirmation","relay":"https://relay.example","code":"MOB-42","url":"https://relay.example/device?user_code=MOB-42","expires_in":120}""";
 const string browser = """{"type":"browser_authorization","url":"https://relay.example/authorize?state=test","expires_in":300}""";
 using (var reader = new StreamReader(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(
-    $"connecting\n{eventPrefix}{device}\n{eventPrefix}{browser}\n"))))
+    $"connecting\n{eventPrefix}{device}\n{eventPrefix}{mobile}\n{eventPrefix}{browser}\n"))))
 {
     var prompts = new List<LoginPrompt?>();
     string output = await Cli.ReadLinesAsync(reader, null, item => prompts.Add(LoginPrompt.FromEvent(item, now)), 4096, true);
-    Check(output.Trim() == "connecting" && prompts.Count == 2, "Read structured challenges from the bundled CLI stderr");
+    Check(output.Trim() == "connecting" && prompts.Count == 3, "Read structured challenges from the bundled CLI stderr");
     Check(prompts[0] is { Code: "TEST-42" } p && p.Url.Query == "?user_code=TEST-42"
         && !p.IsExpired(now.AddSeconds(119)) && p.IsExpired(now.AddSeconds(120)),
         "Device-code link, code and exact expiry");
-    Check(prompts[1] is { Code: null } b && b.ExpiresAt == now.AddMinutes(5), "Browser QR/link semantics unchanged");
+    Check(prompts[1] is { Code: "MOB-42" } m && !m.IsExpired(now.AddSeconds(119)), "Mobile confirmation event semantics");
+    Check(prompts[2] is { Code: null } b && b.ExpiresAt == now.AddMinutes(5), "Browser QR/link semantics unchanged");
 }
 
 using (var parsed = System.Text.Json.JsonDocument.Parse(

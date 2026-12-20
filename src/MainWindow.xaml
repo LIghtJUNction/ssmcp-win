@@ -211,9 +211,10 @@
                                         PreviewKeyDown="LaunchMenuKey">
                                     <StackPanel Orientation="Horizontal" KeyboardNavigation.TabNavigation="Cycle">
                                     <ComboBox x:Name="LoginMode" SelectionChanged="OptionsChanged" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="Transparent" Margin="0,0,4,0" FontSize="13"
-                                              Foreground="{DynamicResource Muted}" Width="104" SelectedIndex="0" VerticalContentAlignment="Center" AutomationProperties.Name="授权方式">
+                                              Foreground="{DynamicResource Muted}" Width="132" SelectedIndex="0" VerticalContentAlignment="Center" AutomationProperties.Name="授权方式">
                                         <ComboBoxItem Content="自动授权"/>
                                         <ComboBoxItem Content="设备码"/>
+                                        <ComboBoxItem Content="手机确认"/>
                                         <ComboBoxItem Content="浏览器"/>
                                     </ComboBox>
                                     <Button x:Name="OptionsToggle" Click="ToggleOptions" Style="{StaticResource Quiet}" AutomationProperties.Name="临时配置">

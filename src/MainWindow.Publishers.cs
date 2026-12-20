@@ -329,8 +329,8 @@ public partial class MainWindow
         if (next is not null)
             Dispatcher.InvokeAsync(() => AuthorizationBanner.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
         ReviewTrustButton.Visibility = next is TrustRequest ? Visibility.Visible : Visibility.Collapsed;
-        OpenDeviceButton.Visibility = next is OAuthRequest oauth && !oauth.Job.Args.Contains("--mobile") ? Visibility.Visible : Visibility.Collapsed;
-        CopyCodeButton.Visibility = next is OAuthRequest oauth && !oauth.Job.Args.Contains("--mobile") && oauth.Prompt.Code is not null ? Visibility.Visible : Visibility.Collapsed;
+        OpenDeviceButton.Visibility = next is OAuthRequest openRequest && !openRequest.Job.Args.Contains("--mobile") ? Visibility.Visible : Visibility.Collapsed;
+        CopyCodeButton.Visibility = next is OAuthRequest copyRequest && !copyRequest.Job.Args.Contains("--mobile") && copyRequest.Prompt.Code is not null ? Visibility.Visible : Visibility.Collapsed;
         CopyLinkButton.Visibility = CopyCodeButton.Visibility;
         switch (next)
         {

@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LIghtJUNction/ssmcp
-          ref: 4ee4033d988d0f2e4b639b78476f5403c0060ed7
+          ref: 63317cf852d042d31ae9e340c42b8e8abc716c5a
           path: .upstream/ssmcp
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -46,9 +46,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location .upstream/ssmcp
           $cliHead = git rev-parse HEAD
-          if ($LASTEXITCODE -ne 0 -or $cliHead -ne '4ee4033d988d0f2e4b639b78476f5403c0060ed7') { throw 'Unexpected CLI source commit' }
+          if ($LASTEXITCODE -ne 0 -or $cliHead -ne '63317cf852d042d31ae9e340c42b8e8abc716c5a') { throw 'Unexpected CLI source commit' }
           $cliTree = git rev-parse 'HEAD^{tree}'
-          if ($LASTEXITCODE -ne 0 -or $cliTree -ne '22741928383acd9ed8ca669ef064d8d546ae46d7') { throw 'Unexpected CLI source tree' }
+          if ($LASTEXITCODE -ne 0 -or $cliTree -ne '2c3d60b05e591a782ede3366cfa67cb139214852') { throw 'Unexpected CLI source tree' }
           rustup target add x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
@@ -84,6 +84,7 @@ jobs:
           $routeUsage = & ./artifacts/win-x64/cli/ssmcp.exe route --help
           if ($LASTEXITCODE -ne 0 -or ($routeUsage | Out-String) -notmatch 'route login USER@RELAY .*--device-code') { throw 'Bundled CLI does not advertise route device-code login' }
           if (($routeUsage | Out-String) -notmatch 'route terminal USER@RELAY DEVICE cmd\|powershell COMMAND') { throw 'Bundled CLI does not advertise the dedicated terminal command' }
+          if (($routeUsage | Out-String) -notmatch '--mobile') { throw 'Bundled CLI does not advertise mobile confirmation' }
           python scripts/check_fresh_profile_cli.py artifacts/win-x64/cli/ssmcp.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path artifacts/win-x64/SSMCP.exe)) { throw 'Missing application' }

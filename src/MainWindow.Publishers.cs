@@ -341,9 +341,12 @@ public partial class MainWindow
             case OAuthRequest oauth:
                 var prompt = oauth.Prompt;
                 AuthorizationTitle.Text = prompt.Code is null ? "等待浏览器授权" : $"设备码  {prompt.Code}";
-                string instruction = prompt.Code is null ? "" : "\n可在手机或其他电脑打开授权页面，并核对设备码。";
-                string relay = prompt.Relay is null ? "" : $"中继：{prompt.Relay.GetLeftPart(UriPartial.Authority)}\n";
-                AuthorizationDetail.Text = $"{relay}授权页：{prompt.Url.GetLeftPart(UriPartial.Path)}\n{oauth.Job.Label} · {prompt.ExpiresAt.LocalDateTime:t} 到期{instruction}";
+                CopyLinkButton.Content = prompt.HasCompleteDeviceLink ? "复制完整授权链接" : "复制授权页面";
+                string instruction = prompt.Code is null ? "" : prompt.HasCompleteDeviceLink
+                    ? "\n在手机上优先粘贴完整授权链接；手动输入设备码时，必须使用上方授权页，不可换用其他中继。"
+                    : "\n打开上方授权页并输入设备码；不可换用其他中继。";
+                string relay = prompt.Relay is null ? "" : $"连接目标：{prompt.Relay.GetLeftPart(UriPartial.Authority)}\n";
+                AuthorizationDetail.Text = $"签发授权页：{prompt.Url.GetLeftPart(UriPartial.Path)}\n{relay}{oauth.Job.Label} · {prompt.ExpiresAt.LocalDateTime:HH:mm:ss} 到期{instruction}";
                 break;
         }
     }

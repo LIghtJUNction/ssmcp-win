@@ -37,6 +37,8 @@ internal static class LoginAuthorization
 internal sealed record LoginPrompt(Uri Url, DateTimeOffset ExpiresAt, string? Code, Uri? Relay)
 {
     public bool IsExpired(DateTimeOffset now) => now >= ExpiresAt;
+    public bool HasCompleteDeviceLink => Code is not null &&
+        string.Equals(Url.Query, "?user_code=" + Uri.EscapeDataString(Code), StringComparison.Ordinal);
 
     public static LoginPrompt? FromEvent(JsonElement message, DateTimeOffset now)
     {

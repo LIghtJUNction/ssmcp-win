@@ -122,6 +122,15 @@ foreach (string invalid in new[] {
 }
 Console.WriteLine("Device-code login/publish arguments and stderr authorization prompt checks passed.");
 
+var issuerLink = new LoginPrompt(new Uri("https://issuer.example/oauth/device?user_code=ABCD-EFGH"),
+    DateTimeOffset.UtcNow.AddMinutes(5), "ABCD-EFGH", new Uri("https://target.example"));
+Check(issuerLink.HasCompleteDeviceLink && issuerLink.Url.Host != issuerLink.Relay!.Host,
+    "A copied device link must keep the issuing authorization page, not the publishing target");
+Check(!(issuerLink with { Url = new Uri("https://issuer.example/oauth/device") }).HasCompleteDeviceLink,
+    "A manual-entry page is not a complete device link");
+Check(!(issuerLink with { Url = new Uri("https://issuer.example/oauth/device?user_code=WRONG") }).HasCompleteDeviceLink,
+    "Do not identify a mismatched code link as complete");
+
 const string nativeWindows = """{"cmd":true,"powershell":true}""";
 var capability = WindowsShellPublication.Capabilities(new(0, nativeWindows, ""));
 Check(capability == WindowsShells.Both, "Tool pair from the pinned CLI");
@@ -133,10 +142,12 @@ foreach (var result in new CliResult[]
     Check(WindowsShellPublication.Capabilities(result) == WindowsShells.None, "Old or malformed CLI must fail closed");
 Check(WindowsShellPublication.CapabilityFlag.StartsWith('-'), "Do not probe the CLI's publisher-alias namespace");
 
-const string selectedPath = @"C:\Users\tester\ssmcp\config.toml";
+// The portable test suite runs on Windows and Linux: use a fully-qualified
+// fixture path in the host OS rather than a Windows path interpreted on Linux.
+string selectedPath = Path.Combine(Path.GetTempPath(), "ssmcp-default-fixture", "config.toml");
 using var cleanSources = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new[] { selectedPath }));
 using var fragmentSources = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(
-    new[] { selectedPath, @"C:\Users\tester\ssmcp\config.d\20-existing.toml" }));
+    new[] { selectedPath, Path.Combine(Path.GetDirectoryName(selectedPath)!, "config.d", "20-existing.toml") }));
 Check(WindowsShellPublication.IsFreshDefault(null, cleanSources.RootElement, selectedPath, selectedPath),
     "A missing main file on the default path is represented as the first source");
 Check(!WindowsShellPublication.IsFreshDefault("", cleanSources.RootElement, selectedPath, selectedPath),

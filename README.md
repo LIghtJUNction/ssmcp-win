@@ -8,23 +8,23 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 ## 下载与安装
 
-在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 选择 Windows x64 安装方式：
+在 [GitHub Releases](https://github.com/LIghtJUNction/ssmcp-win/releases/latest) 选择 Windows x64 安装方式（文件名中的 VERSION 为发行版本号）：
 
-- **安装版（ssmcp-win-v0.2.7-x64.msi）**：双击为当前用户安装，完成后从开始菜单打开 SSMCP。无需管理员权限；可在 Windows「已安装的应用」中卸载。配置、已保存授权和信任记录不会被安装器删除。
-- **轻量安装版（ssmcp-win-v0.2.7-x64-light.msi）**：功能和内置 CLI 一致，体积更小，需先有 [Microsoft .NET 11 Desktop Runtime（x64）](https://dotnet.microsoft.com/download/dotnet/11.0)。缺少运行时，图形安装程序会提供微软官方下载入口；也可改用完整版。
+- **安装版（ssmcp-win-vVERSION-x64.msi）**：双击为当前用户安装，完成后从开始菜单打开 SSMCP。无需管理员权限；可在 Windows「已安装的应用」中卸载。配置、已保存授权和信任记录不会被安装器删除。
+- **轻量安装版（ssmcp-win-vVERSION-x64-light.msi）**：功能和内置 CLI 一致，体积更小，需先有 [Microsoft .NET 11 Desktop Runtime（x64）](https://dotnet.microsoft.com/download/dotnet/11.0)。缺少运行时，图形安装程序会提供微软官方下载入口；也可改用完整版。
 
 图形安装完成时默认勾选「Open SSMCP」；可取消后再点「Finish」。静默安装不会打开应用。
-- **便携版（ssmcp-win-v0.2.7-x64.zip）**：解压整个目录并运行 SSMCP.exe；不要只复制 EXE，随附的 DLL 和 CLI 都是运行所需文件。
+- **便携版（ssmcp-win-vVERSION-x64.zip）**：解压整个目录并运行 SSMCP.exe；不要只复制 EXE，随附的 DLL 和 CLI 都是运行所需文件。
 
-完整版和便携版无需另装 .NET。所有安装包都内置相同的 SSMCP CLI v0.28.1。安装器不会创建后台服务或添加开机启动。
+完整版和便携版无需另装 .NET。同一发行版的三种安装包都内置完全相同的 SSMCP CLI；实际 CLI 版本、源提交及校验值见发行说明。安装器不会创建后台服务或添加开机启动。
 
-### 本仓库开发版：插件管理
+### 插件管理
 
 新源码中的「插件」页可以搜索官方注册表（p2mcp、Desktop Commander）、查看清单与已安装状态、以禁用状态安装预设或导入本地 JSON 清单，并在审阅后启用、更新、禁用或删除。配置写入所选主配置的 .d 目录；应用不自动安装第三方软件，不把配置启用误报为实际运行。
 
 Desktop Commander 在 Windows 上通常需要自行安装 npm 包并确认 desktop-commander.cmd 在 PATH 中；GUI 可明确选择 Windows npm .cmd 版本并预览变更后的清单，或手工导入其他可用命令路径；不会自动安装依赖。插件特性需要新内置 CLI，旧安装包不会因读取注册表而自动获得此能力。
 
-开发版构建已固定到 SSMCP 0.30.1 源码提交 cb24e634ac02c7b1cd98042807c5409d86458e8d；这不表示当前发布 v0.2.7 的安装包已更新。
+Windows v0.2.8 使用 SSMCP 0.30.3 CLI；请确认下载的正式发行包含该 CLI 版本。旧版应用的配置及已保存授权会在升级后保留，旧版挂载不会自动转换为插件。
 
 目前未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
 

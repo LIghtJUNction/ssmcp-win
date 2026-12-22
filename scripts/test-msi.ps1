@@ -19,6 +19,8 @@ $stateDir = Join-Path $env:LOCALAPPDATA 'ssmcp'
 $configDir = Join-Path $env:USERPROFILE '.config\ssmcp'
 $stateSentinel = Join-Path $stateDir 'msi-ci-state.txt'
 $configSentinel = Join-Path $configDir 'msi-ci-config.txt'
+$pluginDir = Join-Path $configDir 'config.d'
+$pluginSentinel = Join-Path $pluginDir 'plugin-upgrade-fixture.toml.disabled'
 
 function Invoke-Installer([string] $Action, [string] $Path, [string] $Stage, [int[]] $Allowed = @(0)) {
     $log = Join-Path $env:RUNNER_TEMP "ssmcp-msi-$Stage.log"
@@ -66,12 +68,13 @@ function Assert-Registration([guid] $Expected, [guid] $Absent) {
     }
 }
 
-if ((Test-Path $install) -or (Test-Path $shortcutPath) -or (Test-Path $stateSentinel) -or (Test-Path $configSentinel)) {
+if ((Test-Path $install) -or (Test-Path $shortcutPath) -or (Test-Path $stateSentinel) -or (Test-Path $configSentinel) -or (Test-Path $pluginSentinel)) {
     throw 'Run the MSI smoke test only in a clean test profile'
 }
-New-Item -ItemType Directory -Force -Path $stateDir,$configDir | Out-Null
+New-Item -ItemType Directory -Force -Path $stateDir,$configDir,$pluginDir | Out-Null
 Set-Content -LiteralPath $stateSentinel -Value 'retained-state'
 Set-Content -LiteralPath $configSentinel -Value 'retained-config'
+Set-Content -LiteralPath $pluginSentinel -Value '# retained disabled plugin'
 try {
     Invoke-Installer '/i' $PreviousMsi 'install-old'
     Assert-Registration $PreviousProductCode $ProductCode
@@ -87,12 +90,20 @@ try {
         }
     }
     $installedVersion = & (Join-Path $install 'cli\ssmcp.exe') --version
-    if ($LASTEXITCODE -ne 0 -or ($installedVersion | Out-String).Trim() -ne 'ssmcp 0.30.1') {
+    if ($LASTEXITCODE -ne 0 -or ($installedVersion | Out-String).Trim() -ne 'ssmcp 0.30.3') {
         throw 'Installed CLI did not execute correctly'
     }
     $installedRouteUsage = & (Join-Path $install 'cli\ssmcp.exe') route --help
     if ($LASTEXITCODE -ne 0 -or ($installedRouteUsage | Out-String) -notmatch 'route terminal USER@RELAY DEVICE cmd\|powershell COMMAND') {
         throw 'Installed CLI does not advertise the dedicated terminal command'
+    }
+    $installedPlugins = & (Join-Path $install 'cli\ssmcp.exe') plugin search | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or !($installedPlugins.plugins.id -contains 'p2mcp') -or
+        !($installedPlugins.plugins.id -contains 'desktop-commander')) {
+        throw 'Installed CLI does not advertise the two official plugin presets'
+    }
+    if ((Get-Content -LiteralPath $pluginSentinel) -ne '# retained disabled plugin') {
+        throw 'Upgrade did not preserve the disabled plugin fragment'
     }
     $shell = New-Object -ComObject WScript.Shell
     if (!(Test-Path $shortcutPath) -or $shell.CreateShortcut($shortcutPath).TargetPath -ne (Join-Path $install 'SSMCP.exe')) {
@@ -113,9 +124,10 @@ try {
     if ((Test-Path $install) -or (Test-Path $shortcutPath) -or
         [SsmcpMsi]::State($ProductCode, 2) -eq '5' -or
         (Get-Content -LiteralPath $stateSentinel) -ne 'retained-state' -or
-        (Get-Content -LiteralPath $configSentinel) -ne 'retained-config') {
+        (Get-Content -LiteralPath $configSentinel) -ne 'retained-config' -or
+        (Get-Content -LiteralPath $pluginSentinel) -ne '# retained disabled plugin') {
         throw 'Uninstall did not remove application files/shortcut or did not preserve config and credentials'
     }
 } finally {
-    Remove-Item -LiteralPath $stateSentinel,$configSentinel -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $stateSentinel,$configSentinel,$pluginSentinel -ErrorAction SilentlyContinue
 }

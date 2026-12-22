@@ -8,6 +8,8 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -596,22 +598,56 @@ internal static class Program
 
             void Decide(string title, string button, bool cancel, string trigger)
             {
+                Console.WriteLine($"Plugin preview: {title} ({(cancel ? "cancel" : "confirm")}).");
                 bool completed = false;
                 Exception? failure = null;
+                Window? invokedDialog = null;
+                var elapsed = Stopwatch.StartNew();
                 var tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+
+                void Finish(Exception? error = null)
+                {
+                    tick.Stop();
+                    failure = error;
+                    completed = true;
+                    // A failed fixture must unwind ShowDialog's nested dispatcher, not
+                    // leave the CI job blocked in WaitFor's Dispatcher.Invoke.
+                    if (error is not null)
+                        foreach (var dialog in Application.Current.Windows.OfType<Window>()
+                            .Where(w => w.Owner == window && w.IsVisible).ToArray())
+                            dialog.Close();
+                }
+
                 tick.Tick += (_, _) =>
                 {
-                    var dialog = Application.Current.Windows.OfType<Window>().SingleOrDefault(w => w.Title == title);
-                    if (dialog is null) return;
-                    tick.Stop();
                     try
                     {
+                        if (invokedDialog is not null && !invokedDialog.IsVisible)
+                        {
+                            Finish();
+                            return;
+                        }
+                        if (elapsed.Elapsed >= TimeSpan.FromSeconds(10))
+                        {
+                            Finish(new TimeoutException($"Plugin preview '{title}' did not open or close."));
+                            return;
+                        }
+                        if (invokedDialog is not null) return;
+
+                        var dialog = Application.Current.Windows.OfType<Window>()
+                            .SingleOrDefault(w => w.Owner == window && w.Title == title && w.IsVisible);
+                        if (dialog is null) return;
                         var field = Children<TextBox>(dialog).Single();
                         Check(field.IsReadOnly && field.Text.Contains("fixture-mcp"), "Actual command appears in read-only preview");
-                        Click(Children<Button>(dialog).Single(b => Equals(b.Content, cancel ? "取消" : button)));
+                        var target = Children<Button>(dialog).Single(b => Equals(b.Content, cancel ? "取消" : button));
+                        // RaiseEvent(ButtonBase.ClickEvent) bypasses Button.OnClick and
+                        // WPF's IsCancel dialog command. Invoke the actual button instead.
+                        var peer = new ButtonAutomationPeer(target);
+                        var invoke = (IInvokeProvider)peer.GetPattern(PatternInterface.Invoke);
+                        invokedDialog = dialog;
+                        invoke.Invoke();
                     }
-                    catch (Exception error) { failure = error; dialog.Close(); }
-                    finally { completed = true; }
+                    catch (Exception error) { Finish(error); }
                 };
                 tick.Start();
                 try
@@ -620,6 +656,7 @@ internal static class Program
                     WaitFor(() => completed);
                     if (failure is not null) throw failure;
                     WaitFor(() => !(bool)typeof(MainWindow).GetField("busy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!);
+                    Console.WriteLine($"Plugin preview closed: {title}.");
                 }
                 finally { tick.Stop(); }
             }

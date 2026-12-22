@@ -94,3 +94,7 @@ Linux 交叉构建 x64 时使用 MinGW-w64，并在上游仓库目录运行 `rus
 构建完成后运行 `artifacts/win-x64/SSMCP.exe`。复制到另一台电脑时保留整个 `win-x64` 目录，其中包含 .NET 桌面运行时、CLI 和 CLI 源码版本记录。
 
 界面基于 WPF，复用 [Android v0.2.9](https://github.com/LIghtJUNction/ssmcp/tree/android-v0.2.9/apps/ssmcp-android) 的官方标志、经典蓝与胶囊导航，并跟随 Windows 的浅色、深色和高对比度。Windows 图标可在安装了 `rsvg-convert` 的环境运行 `python3 scripts/update-android-icon.py` 重建。时间轴来自 CLI 发布事件；关闭 Windows 动画效果后，连接状态直接更新。
+
+## 许可证
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE)

@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         EditorChanged(this, null);
     }
 
-    private static readonly string[] PageNames = ["Connect", "Resources", "Accounts", "Config", "Console"];
+    private static readonly string[] PageNames = ["Connect", "Resources", "Plugins", "Accounts", "Config", "Console"];
 
     private void ToggleMenu(object sender, RoutedEventArgs e)
     {
@@ -91,8 +91,12 @@ public partial class MainWindow : Window
         });
     }
 
-    private void Navigate(object sender, RoutedEventArgs e)
-        => ShowPage((string)((MenuItem)sender).Tag);
+    private async void Navigate(object sender, RoutedEventArgs e)
+    {
+        var page = (string)((MenuItem)sender).Tag;
+        ShowPage(page);
+        if (page == "Plugins") await Perform(RefreshPluginView);
+    }
 
     private void ShowPage(string selected)
     {
@@ -242,6 +246,7 @@ public partial class MainWindow : Window
         if (config is not null && !string.Equals(config, path, StringComparison.OrdinalIgnoreCase))
             Target.Text = "";
         config = path;
+        ClearPluginView();
         CheckLaunchButton.Content = "校验启动配置";
         ConfigPathText.Text = config;
         SetEditor(read.ValueKind == JsonValueKind.Null ? null : read.GetString());
@@ -274,7 +279,13 @@ public partial class MainWindow : Window
 
     private async void Refresh(object sender, RoutedEventArgs e)
     {
-        if (config is null || busy || !DiscardEdits()) return;
+        if (config is null || busy) return;
+        if (PluginsPage.Visibility == Visibility.Visible)
+        {
+            await Perform(RefreshPluginView);
+            return;
+        }
+        if (!DiscardEdits()) return;
         await Perform(async () =>
         {
             await SelectConfig(config);

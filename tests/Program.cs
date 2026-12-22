@@ -208,3 +208,56 @@ finally
 Console.WriteLine("Windows shell capabilities, preservation, explicit publish arguments, and persistent opt-outs passed.");
 
 await ReleaseUpdateChecks.RunAsync();
+
+// Plugin UI commands preserve argv boundaries; changes never implicitly enable or launch.
+Check(PluginManagement.Search("--system").SequenceEqual(["plugin", "search", "--", "--system"]),
+    "A search string cannot become a CLI option");
+Check(PluginManagement.Install("desktop-commander").SequenceEqual(["plugin", "install", "desktop-commander"]),
+    "Preset installation is disabled by default");
+Check(PluginManagement.Inspect("p2mcp", true).SequenceEqual(["plugin", "inspect", "p2mcp", "--registry"]),
+    "Inspect the proposed registry version rather than only the installed manifest");
+Check(PluginManagement.Enable("p2mcp").SequenceEqual(["plugin", "enable", "p2mcp", "--yes"]) &&
+      PluginManagement.Update("p2mcp").SequenceEqual(["plugin", "update", "p2mcp", "--yes"]),
+    "Explicit approval flags only belong to reviewed GUI actions");
+Check(PluginManagement.InstallFile(Path.GetFullPath("manifest ; --enable.json"))
+        .SequenceEqual(["plugin", "install", "--", Path.GetFullPath("manifest ; --enable.json")]),
+    "A file path is one operand and cannot activate a plugin");
+Check(PluginManagement.UpdateFile("p2mcp", Path.GetFullPath("manifest ; --system.json"))
+    .SequenceEqual(["plugin", "update", "--yes", "--", "p2mcp", Path.GetFullPath("manifest ; --system.json")]),
+    "Reviewed local updates preserve literal path arguments");
+try
+{
+    PluginManagement.Remove("--system");
+    throw new Exception("Invalid ID reached mutation");
+}
+catch (InvalidOperationException) { }
+using (var catalog = System.Text.Json.JsonDocument.Parse("""
+    {"plugins":[{"id":"p2mcp","name":"P2MCP","version":"1","description":"Coding assistant"}]}
+    """))
+{
+    var row = PluginManagement.Entries(catalog.RootElement, false).Single();
+    Check(row.Enabled is null && row.Status == "官方预设", "Presets never claim installed or running status");
+}
+using (var installed = System.Text.Json.JsonDocument.Parse("""
+    {"plugins":[{"id":"p2mcp","name":"P2MCP","version":"1","description":"Coding assistant","enabled":true,"path":"config.d/plugin-p2mcp.toml"}]}
+    """))
+{
+    var row = PluginManagement.Entries(installed.RootElement, true).Single();
+    Check(row.Enabled == true && row.Status.Contains("运行未知"), "Config state must not imply running");
+}
+using (var manifest = System.Text.Json.JsonDocument.Parse("""
+    {"schema_version":1,"id":"desktop-commander","name":"Desktop Commander","version":"1",
+     "description":"Local MCP","homepage":"https://example.org","config":"command = 'desktop-commander.cmd'"}
+    """))
+{
+    var model = PluginManagement.Manifest(manifest.RootElement);
+    Check(model.Review.Contains("desktop-commander.cmd") && model.Config.Contains("command"), "Review actual command");
+    using var restored = System.Text.Json.JsonDocument.Parse(model.Json);
+    Check(restored.RootElement.GetProperty("config").GetString() == model.Config, "Reviewed manifest round-trip");
+}
+var npmManifest = new PluginManifest("desktop-commander", "Desktop Commander", "1", "Local MCP",
+    "https://example.org", @"command = ""desktop-commander""" + (char)10 + "args = []" + (char)10, "{}");
+using (var adapted = System.Text.Json.JsonDocument.Parse(PluginManagement.WindowsNpmVariant(npmManifest)))
+    Check(adapted.RootElement.GetProperty("config").GetString() ==
+        @"command = ""desktop-commander.cmd""" + (char)10 + "args = []" + (char)10, "Only the reviewed command changes");
+Console.WriteLine("Plugin registry, strict argv and manifest preview checks passed.");

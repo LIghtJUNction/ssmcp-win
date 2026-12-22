@@ -62,6 +62,7 @@ internal static class Program
             foreach (var file in new[] { "UiChecks.dll", "UiChecks.deps.json", "UiChecks.runtimeconfig.json", "SSMCP.dll" })
                 File.Copy(Path.Combine(AppContext.BaseDirectory, file), Path.Combine(cli, file));
 
+            CheckPluginPage(root);
             var fresh = Path.Combine(root, "fresh-shell-profile");
             var window = Start(fresh);
             CheckAndroidDesign(window);
@@ -420,7 +421,7 @@ internal static class Program
             "The full Android mark must be rendered, not a fallback placeholder");
         var nav = Get<Button>(window, "MenuButton").ContextMenu.Items.OfType<MenuItem>().ToArray();
         Check(nav.Select(button => button.Tag as string).SequenceEqual(
-            ["Connect", "Resources", "Accounts", "Config", "Console"]),
+            ["Connect", "Resources", "Plugins", "Accounts", "Config", "Console"]),
             "Left popup keeps the Windows labels and tab order");
         var apply = typeof(App).GetMethod("ApplyAndroidAppearance", BindingFlags.Static | BindingFlags.NonPublic)!;
         apply.Invoke(null, [Application.Current.Resources, true, false]);
@@ -579,6 +580,72 @@ internal static class Program
         finally { window.Close(); }
     }
 
+    private static void CheckPluginPage(string root)
+    {
+        var fixture = Path.Combine(root, "plugin-configuration");
+        var window = Start(fixture);
+        try
+        {
+            var item = Get<Button>(window, "MenuButton").ContextMenu.Items.OfType<MenuItem>()
+                .Single(menu => Equals(menu.Tag, "Plugins"));
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            WaitFor(() => Get<DataGrid>(window, "PluginCatalog").Items.Count == 2 && Get<Button>(window, "PluginImportButton").IsEnabled);
+            Check(!Get<Button>(window, "PluginInstallButton").IsEnabled, "Select a preset before install");
+            Get<DataGrid>(window, "PluginCatalog").SelectedIndex = 0;
+            Check(Get<Button>(window, "PluginInstallButton").IsEnabled, "Selected preset can be installed disabled");
+
+            void Decide(string title, string button, bool cancel, string trigger)
+            {
+                bool completed = false;
+                Exception? failure = null;
+                var tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+                tick.Tick += (_, _) =>
+                {
+                    var dialog = Application.Current.Windows.OfType<Window>().SingleOrDefault(w => w.Title == title);
+                    if (dialog is null) return;
+                    tick.Stop();
+                    try
+                    {
+                        var field = Children<TextBox>(dialog).Single();
+                        Check(field.IsReadOnly && field.Text.Contains("fixture-mcp"), "Actual command appears in read-only preview");
+                        Click(Children<Button>(dialog).Single(b => Equals(b.Content, cancel ? "取消" : button)));
+                    }
+                    catch (Exception error) { failure = error; dialog.Close(); }
+                    finally { completed = true; }
+                };
+                tick.Start();
+                try
+                {
+                    Click(Get<Button>(window, trigger));
+                    WaitFor(() => completed);
+                    if (failure is not null) throw failure;
+                    WaitFor(() => !(bool)typeof(MainWindow).GetField("busy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!);
+                }
+                finally { tick.Stop(); }
+            }
+            Decide("安装官方插件", "禁用状态安装", true, "PluginInstallButton");
+            Expect(fixture, ["plugin", "inspect", "p2mcp", "--registry"]);
+            Check(!Invocations(fixture).Any(a => a.Take(2).SequenceEqual(["plugin", "install"])),
+                "Cancelling preview writes no plugin configuration");
+            Decide("安装官方插件", "禁用状态安装", false, "PluginInstallButton");
+            Expect(fixture, ["plugin", "install", "p2mcp"]);
+            WaitFor(() => Get<DataGrid>(window, "InstalledPlugins").Items.Count == 1);
+            Get<DataGrid>(window, "InstalledPlugins").SelectedIndex = 0;
+            Check(Get<Button>(window, "PluginEnableButton").IsEnabled, "Installed plugin starts disabled");
+            Decide("启用插件", "确认启用", false, "PluginEnableButton");
+            Expect(fixture, ["plugin", "enable", "p2mcp", "--yes"]);
+            var installed = Get<DataGrid>(window, "InstalledPlugins");
+            WaitFor(() => installed.Items.Count == 1);
+            var row = installed.Items[0];
+            Check(row.GetType().GetProperty("Enabled")!.GetValue(row) is true &&
+                ((string)row.GetType().GetProperty("Status")!.GetValue(row)!).Contains("运行未知"),
+                "Enabled is config status, not evidence of operation");
+            Check(!Invocations(fixture).Any(Launch), "Plugin UI never starts publication");
+        }
+        finally { window.Close(); }
+        Console.WriteLine("Native plugin page, cancellation, disabled install and explicit enable passed.");
+    }
+
     private static bool Launch(string[] args) =>
         args.Contains(Target) || args.Contains("--background");
 
@@ -632,6 +699,34 @@ internal static class Program
                 ? JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(root, "resources.json")))
                 : JsonSerializer.SerializeToElement(Array.Empty<object>()),
         }));
+        else if (args.SequenceEqual(["plugin", "--help"]))
+            Console.WriteLine("Usage: ssmcp plugin COMMAND [OPTIONS] --registry");
+        else if (args.Take(2).SequenceEqual(["plugin", "search"]))
+            Console.WriteLine("""
+                {"plugins":[{"id":"p2mcp","name":"P2MCP","version":"1","description":"Synthetic"},
+                            {"id":"desktop-commander","name":"Desktop Commander","version":"1","description":"Synthetic"}]}
+                """);
+        else if (args.SequenceEqual(["plugin", "list"]))
+        {
+            var plugin = Path.Combine(root, "fixture.plugin");
+            if (!File.Exists(plugin))
+                Console.WriteLine("""{"plugins":[]}""");
+            else
+                Console.WriteLine(JsonSerializer.Serialize(new { plugins = new[] { new
+                {
+                    id = "p2mcp", name = "P2MCP", version = "1", description = "Synthetic",
+                    enabled = File.ReadAllText(plugin) == "enabled", path = "config.d/plugin-p2mcp.toml"
+                } } }));
+        }
+        else if (args.Take(2).SequenceEqual(["plugin", "inspect"]))
+            Console.WriteLine("""
+                {"schema_version":1,"id":"p2mcp","name":"P2MCP","version":"1",
+                 "description":"Synthetic","homepage":"https://example.org","config":"command = 'fixture-mcp'"}
+                """);
+        else if (args.SequenceEqual(["plugin", "install", "p2mcp"]))
+            File.WriteAllText(Path.Combine(root, "fixture.plugin"), "disabled");
+        else if (args.SequenceEqual(["plugin", "enable", "p2mcp", "--yes"]))
+            File.WriteAllText(Path.Combine(root, "fixture.plugin"), "enabled");
         else if (args.SequenceEqual(["auth", "list", "--json"])) Console.WriteLine("[]");
         else if (args.SequenceEqual(["--windows-shells-capabilities"]))
         {

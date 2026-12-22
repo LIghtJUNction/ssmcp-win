@@ -10,6 +10,7 @@
     <Compile Remove="windows-ui/**/*.cs"/>
     <Compile Include="../src/LoginAuthorization.cs" Link="LoginAuthorization.cs"/>
     <Compile Include="../src/Cli.cs" Link="Cli.cs"/>
+    <Compile Include="../src/PluginManagement.cs" Link="PluginManagement.cs"/>
     <Compile Include="../src/LaunchConfig.cs" Link="LaunchConfig.cs"/>
     <Compile Include="../src/WindowsShellPublication.cs" Link="WindowsShellPublication.cs"/>
     <Compile Include="../src/RouteHistory.cs" Link="RouteHistory.cs"/>

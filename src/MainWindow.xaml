@@ -39,6 +39,7 @@
                     <ContextMenu Style="{StaticResource BrandMenu}" Placement="Custom" StaysOpen="False">
                         <MenuItem x:Name="ConnectNav" Tag="Connect" Header="发布" IsCheckable="True" IsChecked="True" Click="Navigate"/>
                         <MenuItem x:Name="ResourcesNav" Tag="Resources" Header="资源" IsCheckable="True" Click="Navigate"/>
+                        <MenuItem x:Name="PluginsNav" Tag="Plugins" Header="插件" IsCheckable="True" Click="Navigate"/>
                         <MenuItem x:Name="AccountsNav" Tag="Accounts" Header="账号与信任" IsCheckable="True" Click="Navigate"/>
                         <MenuItem x:Name="ConfigNav" Tag="Config" Header="配置" IsCheckable="True" Click="Navigate"/>
                         <MenuItem x:Name="ConsoleNav" Tag="Console" Header="命令行" IsCheckable="True" Click="Navigate"/>
@@ -439,6 +440,66 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid x:Name="PluginsPage" Visibility="Collapsed" Margin="0,24,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="0.29*" MinWidth="172" MaxWidth="248"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,2,28,0">
+                            <TextBlock Text="插件" Style="{StaticResource PageTitle}" Margin="0,0,0,16"/>
+                            <TextBlock x:Name="PluginState" Text="请选择配置并刷新插件。" TextWrapping="Wrap"
+                                       Style="{StaticResource Secondary}" Margin="0,0,0,12"/>
+                            <Button Content="刷新插件" Style="{StaticResource MenuAction}" Click="RefreshPlugins"/>
+                            <TextBlock Text="配置片段位于所选配置的 .d 目录。管理插件不会自动安装外部软件。"
+                                       Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <DockPanel Margin="0,0,0,9">
+                                <Button x:Name="PluginImportButton" Content="导入清单…" Style="{StaticResource Quiet}"
+                                        DockPanel.Dock="Right" IsEnabled="False" Click="ImportPlugin"/>
+                                <TextBlock Text="已安装" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DataGrid x:Name="InstalledPlugins" Style="{StaticResource Table}" MinHeight="94" MaxHeight="260"
+                                      SelectionMode="Single" SelectionChanged="PluginSelectionChanged" AutomationProperties.Name="已安装插件">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="插件" Binding="{Binding Name}" Width="*"/>
+                                    <DataGridTextColumn Header="版本" Binding="{Binding Version}" Width="85"/>
+                                    <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="145"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button x:Name="PluginInspectInstalledButton" Content="清单…" Style="{StaticResource Quiet}" Click="InspectInstalledPlugin" IsEnabled="False"/>
+                                <Button x:Name="PluginEnableButton" Content="启用…" Style="{StaticResource Quiet}" Click="EnablePlugin" IsEnabled="False"/>
+                                <Button x:Name="PluginDisableButton" Content="禁用…" Style="{StaticResource Quiet}" Click="DisablePlugin" IsEnabled="False"/>
+                                <Button x:Name="PluginUpdateButton" Content="更新至预设…" Style="{StaticResource Quiet}" Click="UpdatePlugin" IsEnabled="False"/>
+                                <Button x:Name="PluginRemoveButton" Content="删除配置…" Style="{StaticResource Quiet}" Click="RemovePlugin" IsEnabled="False"/>
+                            </WrapPanel>
+                            <Border Style="{StaticResource Panel}" Margin="0,22,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="官方预设" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+                                    <DockPanel Margin="0,0,0,12">
+                                        <Button x:Name="PluginSearchButton" DockPanel.Dock="Right" Style="{StaticResource Quiet}"
+                                                Content="搜索" IsEnabled="False" Click="RefreshPlugins"/>
+                                        <TextBox x:Name="PluginQuery" MinHeight="34" AutomationProperties.Name="搜索官方插件"/>
+                                    </DockPanel>
+                                    <DataGrid x:Name="PluginCatalog" Style="{StaticResource Table}" MinHeight="94" MaxHeight="270"
+                                              SelectionMode="Single" SelectionChanged="PluginSelectionChanged" AutomationProperties.Name="官方插件列表">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="插件" Binding="{Binding Name}" Width="*"/>
+                                            <DataGridTextColumn Header="版本" Binding="{Binding Version}" Width="85"/>
+                                            <DataGridTextColumn Header="简介" Binding="{Binding Description}" Width="2*"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Button x:Name="PluginInspectCatalogButton" Content="预览清单…" Style="{StaticResource Quiet}" Click="InspectCatalogPlugin" IsEnabled="False"/>
+                                        <Button x:Name="PluginInstallButton" Content="安装（默认禁用）…" Style="{StaticResource Action}" Click="InstallCatalogPlugin" IsEnabled="False"/>
+                                        <Button x:Name="PluginWindowsInstallButton" Content="Windows npm .cmd 版本…" Style="{StaticResource Quiet}" Click="InstallWindowsNpmPlugin" IsEnabled="False"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Grid>
 

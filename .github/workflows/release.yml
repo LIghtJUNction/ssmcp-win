@@ -17,6 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 75
     outputs:
       version: ${{ steps.package.outputs.version }}
     steps:
@@ -35,15 +36,24 @@ jobs:
             6.0.x
             10.0.x
             11.0.101
-      - name: Check and build
+      - name: Verify model checks
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          dotnet run --project tests/Checks.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native WPF UI and render release preview
+        timeout-minutes: 10
         shell: pwsh
         env:
           SSMCP_WINDOWS_UPDATE_PREVIEW: ${{ runner.temp }}/ssmcp-update-preview.png
         run: |
-          dotnet run --project tests/Checks.csproj -c Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project tests/windows-ui/UiChecks.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify pinned core source and prepare Rust target
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
           Push-Location .upstream/ssmcp
           $cliHead = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $cliHead -ne 'dcc1ffb525c2edcf65a6bb31fe9170766944a6cf') { throw 'Unexpected CLI source commit' }
@@ -52,6 +62,10 @@ jobs:
           rustup target add x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
+      - name: Compile pinned CLI and publish desktop payloads
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
           python scripts/build.py --ssmcp-source .upstream/ssmcp --flavor both
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -69,6 +83,7 @@ jobs:
           & ./.wix/wix.exe extension add WixToolset.Util.wixext/5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package
+        timeout-minutes: 15
         id: package
         shell: pwsh
         run: |

@@ -232,7 +232,7 @@ internal static class Program
                         "Only a completed login may claim it saved authorization");
                 }
             }
-            finally { window.Close(); }
+            finally { CloseFixtureWindow(window); }
         }
         Check(oauth.BrowserRequests == 2 && oauth.DeviceRequests == 2,
             "Relay uses browser OAuth and publish can independently use a device code");
@@ -252,11 +252,13 @@ internal static class Program
                 var grid = Get<ListBox>(window, "PublisherGrid");
                 for (int round = 0; round < 2; round++)
                 {
+                    Console.WriteLine($"Publication lifecycle {entry}, round {round + 1}: begin.");
                     File.Delete(Path.Combine(fixture, "fixture.pid"));
                     Click(Get<Button>(window, entry));
                     Click(Get<Button>(window, "NoticePrimary"));
                     WaitFor(() => grid.Items.Count == 1);
                     int pid = ActiveFixturePid(fixture);
+                    Console.WriteLine($"Publication lifecycle {entry}, round {round + 1}: fixture process {pid} active.");
                     Check(Get<TextBox>(window, "Activity").Text.Contains("正在连接", StringComparison.Ordinal),
                         "Foreground publication shows connecting feedback while the process is alive");
                     if (round == 0)
@@ -269,11 +271,17 @@ internal static class Program
                     else
                         File.WriteAllText(Path.Combine(fixture, "fixture.complete"), "");
                     WaitFor(() => Exited(pid) && grid.Items.Count == 0);
+                    Console.WriteLine($"Publication lifecycle {entry}, round {round + 1}: process exited.");
                     Check(Get<TextBox>(window, "Activity").Text.Contains(round == 0 ? "已停止" : "进程已退出（0）",
                         StringComparison.Ordinal), "Show intentional stop or process exit separately");
                 }
             }
-            finally { window.Close(); }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"Publication lifecycle {entry} failed: {error}");
+                throw;
+            }
+            finally { CloseFixtureWindow(window); }
         }
         Console.WriteLine("Both Windows publication entry points reported progress and recovered on owned-child stop or exit.");
     }
@@ -490,7 +498,7 @@ internal static class Program
             WaitFor(() => File.Exists(target) && Get<TextBlock>(window, "ConfigState").Text == "已读取主文件");
             Check(File.ReadAllText(target) == "publisher_name = \"fixture\"", "Explicit save creates the parent and TOML");
         }
-        finally { window.Close(); }
+        finally { CloseFixtureWindow(window); }
     }
 
     private static void CheckLocalResourceMountPicker(string root)
@@ -579,7 +587,7 @@ internal static class Program
             Check(!Invocations(fixture).Any(Launch), "Adding a mount never begins publication.");
             Console.WriteLine("Existing MCP/filesystem resource picker, keyboard focus, cancel and explicit CLI payload passed.");
         }
-        finally { window.Close(); }
+        finally { CloseFixtureWindow(window); }
     }
 
     private static void CheckPluginPage(string root)
@@ -679,7 +687,7 @@ internal static class Program
                 "Enabled is config status, not evidence of operation");
             Check(!Invocations(fixture).Any(Launch), "Plugin UI never starts publication");
         }
-        finally { window.Close(); }
+        finally { CloseFixtureWindow(window); }
         Console.WriteLine("Native plugin page, cancellation, disabled install and explicit enable passed.");
     }
 
@@ -797,7 +805,11 @@ internal static class Program
 
     private static int WaitForFixtureExit(string root)
     {
-        File.WriteAllText(Path.Combine(root, "fixture.pid"), Environment.ProcessId.ToString());
+        // Atomic publication prevents the UI-side waiter from seeing an incomplete
+        // or exclusively open PID file while the child is still writing it.
+        var pidFile = Path.Combine(root, "fixture.pid");
+        File.WriteAllText(pidFile + ".tmp", Environment.ProcessId.ToString());
+        File.Move(pidFile + ".tmp", pidFile);
         var clock = Stopwatch.StartNew();
         while (clock.Elapsed < TimeSpan.FromSeconds(20))
         {
@@ -825,6 +837,53 @@ internal static class Program
             if (child is T found) yield return found;
             foreach (var descendant in Children<T>(child)) yield return descendant;
         }
+    }
+
+    // If an assertion fails while a fixture-owned process is active, closing the
+    // application's window raises its real exit confirmation. Do not let cleanup
+    // hide the original failure in a never-dismissed modal on a headless runner.
+    private static void CloseFixtureWindow(MainWindow window)
+    {
+        if (!window.IsVisible) return;
+        var elapsed = Stopwatch.StartNew();
+        var handled = new HashSet<Window>();
+        Exception? failure = null;
+        var tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        tick.Tick += (_, _) =>
+        {
+            try
+            {
+                var dialog = Application.Current.Windows.OfType<Window>()
+                    .SingleOrDefault(w => w.Owner == window && w.IsVisible);
+                if (dialog is null) return;
+                if (elapsed.Elapsed >= TimeSpan.FromSeconds(10))
+                    throw new TimeoutException($"Fixture cleanup modal '{dialog.Title}' did not close.");
+                if (!handled.Add(dialog)) return;
+                string action = dialog.Title switch
+                {
+                    "退出 SSMCP" => "停止并退出",
+                    "配置尚未保存" => "丢弃修改",
+                    _ => throw new InvalidOperationException($"Unexpected fixture cleanup modal '{dialog.Title}'."),
+                };
+                var button = Children<Button>(dialog).Single(b => Equals(b.Content, action));
+                Console.WriteLine($"Closing fixture-owned dialog: {dialog.Title}.");
+                var peer = new ButtonAutomationPeer(button);
+                ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+            }
+            catch (Exception error)
+            {
+                failure = error;
+                tick.Stop();
+                foreach (var dialog in Application.Current.Windows.OfType<Window>()
+                    .Where(w => w.Owner == window && w.IsVisible).ToArray())
+                    dialog.Close();
+            }
+        };
+        tick.Start();
+        try { window.Close(); }
+        finally { tick.Stop(); }
+        if (failure is not null) throw new InvalidOperationException("Fixture cleanup failed.", failure);
+        Check(!window.IsVisible, "Fixture window closes after its owned-process confirmation.");
     }
 
     private static T Get<T>(Window window, string name) => (T)window.FindName(name);

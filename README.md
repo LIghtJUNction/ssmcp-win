@@ -24,7 +24,7 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 Desktop Commander 在 Windows 上通常需要自行安装 npm 包并确认 desktop-commander.cmd 在 PATH 中；GUI 可明确选择 Windows npm .cmd 版本并预览变更后的清单，或手工导入其他可用命令路径；不会自动安装依赖。插件特性需要新内置 CLI，旧安装包不会因读取注册表而自动获得此能力。
 
-Windows v0.2.8 使用 SSMCP 0.30.3 CLI；请确认下载的正式发行包含该 CLI 版本。旧版应用的配置及已保存授权会在升级后保留，旧版挂载不会自动转换为插件。
+Windows v0.2.9 使用 SSMCP 0.30.4 CLI；请确认下载的正式发行包含该 CLI 版本。旧版应用的配置及已保存授权会在升级后保留，旧版挂载不会自动转换为插件。
 
 目前未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
 

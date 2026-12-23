@@ -669,16 +669,16 @@ internal static class Program
                 finally { tick.Stop(); }
             }
             Decide("安装官方插件", "禁用状态安装", true, "PluginInstallButton");
-            Expect(fixture, ["plugin", "inspect", "p2mcp", "--registry"]);
-            Check(!Invocations(fixture).Any(a => a.Take(2).SequenceEqual(["plugin", "install"])),
+            Expect(fixture, ["plugin", "inspect", "p2mcp", "--registry", "--fingerprint"]);
+            Check(!Invocations(fixture).Any(a => a.Take(2).SequenceEqual(["plugin", "install-reviewed"])),
                 "Cancelling preview writes no plugin configuration");
             Decide("安装官方插件", "禁用状态安装", false, "PluginInstallButton");
-            Expect(fixture, ["plugin", "install", "p2mcp"]);
+            Expect(fixture, ["plugin", "install-reviewed", "p2mcp", new string('a', 64)]);
             WaitFor(() => Get<DataGrid>(window, "InstalledPlugins").Items.Count == 1);
             Get<DataGrid>(window, "InstalledPlugins").SelectedIndex = 0;
             Check(Get<Button>(window, "PluginEnableButton").IsEnabled, "Installed plugin starts disabled");
             Decide("启用插件", "确认启用", false, "PluginEnableButton");
-            Expect(fixture, ["plugin", "enable", "p2mcp", "--yes"]);
+            Expect(fixture, ["plugin", "enable-exact", "p2mcp", new string('a', 64), "--yes"]);
             var installed = Get<DataGrid>(window, "InstalledPlugins");
             WaitFor(() => installed.Items.Count == 1);
             var row = installed.Items[0];
@@ -688,7 +688,25 @@ internal static class Program
             Check(!Invocations(fixture).Any(Launch), "Plugin UI never starts publication");
         }
         finally { CloseFixtureWindow(window); }
-        Console.WriteLine("Native plugin page, cancellation, disabled install and explicit enable passed.");
+        var oldFixture = Path.Combine(root, "legacy-plugin-configuration");
+        Directory.CreateDirectory(oldFixture);
+        File.WriteAllText(Path.Combine(oldFixture, "legacy-plugin-api"), "");
+        var oldWindow = Start(oldFixture);
+        try
+        {
+            var item = Get<Button>(oldWindow, "MenuButton").ContextMenu.Items.OfType<MenuItem>()
+                .Single(menu => Equals(menu.Tag, "Plugins"));
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            WaitFor(() => Get<DataGrid>(oldWindow, "PluginCatalog").Items.Count == 2);
+            Get<DataGrid>(oldWindow, "PluginCatalog").SelectedIndex = 0;
+            Check(!Get<Button>(oldWindow, "PluginInstallButton").IsEnabled &&
+                  !Get<Button>(oldWindow, "PluginImportButton").IsEnabled &&
+                  Get<TextBlock>(oldWindow, "PluginState").Text.Contains("需要新版 CLI"),
+                "Legacy plugin API permits inspection, not unreviewed mutation");
+            Check(Get<Button>(oldWindow, "PluginInspectCatalogButton").IsEnabled, "Legacy catalog remains readable");
+        }
+        finally { CloseFixtureWindow(oldWindow); }
+        Console.WriteLine("Native plugin page, cancellation, disabled install, exact activation and legacy gate passed.");
     }
 
     private static bool Launch(string[] args) =>
@@ -745,7 +763,9 @@ internal static class Program
                 : JsonSerializer.SerializeToElement(Array.Empty<object>()),
         }));
         else if (args.SequenceEqual(["plugin", "--help"]))
-            Console.WriteLine("Usage: ssmcp plugin COMMAND [OPTIONS] --registry");
+            Console.WriteLine(File.Exists(Path.Combine(root, "legacy-plugin-api"))
+                ? "Usage: ssmcp plugin COMMAND [OPTIONS] --registry"
+                : "Usage: ssmcp plugin COMMAND [OPTIONS] --registry install-reviewed ID FINGERPRINT update-reviewed ID FINGERPRINT enable-exact ID FINGERPRINT inspect ID --update inspect ID --fingerprint configure ID KEY OLD NEW config ID [--registry]");
         else if (args.Take(2).SequenceEqual(["plugin", "search"]))
             Console.WriteLine("""
                 {"plugins":[{"id":"p2mcp","name":"P2MCP","version":"1","description":"Synthetic"},
@@ -764,13 +784,18 @@ internal static class Program
                 } } }));
         }
         else if (args.Take(2).SequenceEqual(["plugin", "inspect"]))
-            Console.WriteLine("""
+        {
+            var review = JsonSerializer.Deserialize<JsonElement>("""
                 {"schema_version":1,"id":"p2mcp","name":"P2MCP","version":"1",
                  "description":"Synthetic","homepage":"https://example.org","config":"command = 'fixture-mcp'"}
                 """);
-        else if (args.SequenceEqual(["plugin", "install", "p2mcp"]))
+            Console.WriteLine(args.Contains("--fingerprint")
+                ? JsonSerializer.Serialize(new { manifest = review, fingerprint = new string('a', 64) })
+                : review.GetRawText());
+        }
+        else if (args.SequenceEqual(["plugin", "install-reviewed", "p2mcp", new string('a', 64)]))
             File.WriteAllText(Path.Combine(root, "fixture.plugin"), "disabled");
-        else if (args.SequenceEqual(["plugin", "enable", "p2mcp", "--yes"]))
+        else if (args.SequenceEqual(["plugin", "enable-exact", "p2mcp", new string('a', 64), "--yes"]))
             File.WriteAllText(Path.Combine(root, "fixture.plugin"), "enabled");
         else if (args.SequenceEqual(["auth", "list", "--json"])) Console.WriteLine("[]");
         else if (args.SequenceEqual(["--windows-shells-capabilities"]))

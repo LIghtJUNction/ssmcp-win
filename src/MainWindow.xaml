@@ -472,6 +472,7 @@
                             </DataGrid>
                             <WrapPanel Margin="0,8,0,0">
                                 <Button x:Name="PluginInspectInstalledButton" Content="清单…" Style="{StaticResource Quiet}" Click="InspectInstalledPlugin" IsEnabled="False"/>
+                                <Button x:Name="PluginSettingsButton" Content="配置…" Style="{StaticResource Quiet}" Click="ConfigurePlugin" IsEnabled="False"/>
                                 <Button x:Name="PluginEnableButton" Content="启用…" Style="{StaticResource Quiet}" Click="EnablePlugin" IsEnabled="False"/>
                                 <Button x:Name="PluginDisableButton" Content="禁用…" Style="{StaticResource Quiet}" Click="DisablePlugin" IsEnabled="False"/>
                                 <Button x:Name="PluginUpdateButton" Content="更新至预设…" Style="{StaticResource Quiet}" Click="UpdatePlugin" IsEnabled="False"/>

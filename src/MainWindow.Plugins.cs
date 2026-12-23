@@ -9,9 +9,11 @@ public partial class MainWindow
 {
     private bool pluginsAvailable;
     private bool pluginListLoaded;
+    private bool reviewedManagement;
 
     private void ClearPluginView()
     {
+        reviewedManagement = false;
         pluginsAvailable = false;
         pluginListLoaded = false;
         PluginCatalog.ItemsSource = null;
@@ -27,15 +29,16 @@ public partial class MainWindow
         var installed = InstalledPlugins.SelectedItem as PluginEntry;
         var known = (InstalledPlugins.ItemsSource as PluginEntry[]) ?? [];
         PluginSearchButton.IsEnabled = pluginsAvailable;
-        PluginImportButton.IsEnabled = pluginsAvailable && pluginListLoaded;
+        PluginImportButton.IsEnabled = reviewedManagement && pluginListLoaded;
         PluginInspectCatalogButton.IsEnabled = pluginsAvailable && official is not null;
-        PluginInstallButton.IsEnabled = pluginsAvailable && pluginListLoaded && official is not null
+        PluginInstallButton.IsEnabled = reviewedManagement && pluginListLoaded && official is not null
             && !known.Any(row => row.Id == official.Id);
         PluginWindowsInstallButton.IsEnabled = PluginInstallButton.IsEnabled && official?.Id == "desktop-commander";
         PluginInspectInstalledButton.IsEnabled = pluginsAvailable && installed is not null;
-        PluginEnableButton.IsEnabled = pluginsAvailable && installed?.Enabled == false;
+        PluginEnableButton.IsEnabled = reviewedManagement && installed?.Enabled == false;
+        PluginSettingsButton.IsEnabled = reviewedManagement && installed is not null;
         PluginDisableButton.IsEnabled = pluginsAvailable && installed?.Enabled == true;
-        PluginUpdateButton.IsEnabled = pluginsAvailable && installed is not null;
+        PluginUpdateButton.IsEnabled = reviewedManagement && installed is not null;
         PluginRemoveButton.IsEnabled = pluginsAvailable && installed is not null;
     }
 
@@ -44,7 +47,7 @@ public partial class MainWindow
     private async Task RefreshPluginView()
     {
         if (config is null) return;
-        pluginsAvailable = pluginListLoaded = false;
+        reviewedManagement = pluginsAvailable = pluginListLoaded = false;
         PluginCatalog.ItemsSource = null;
         InstalledPlugins.ItemsSource = null;
         PluginState.Text = "正在读取插件注册表与配置…";
@@ -58,6 +61,7 @@ public partial class MainWindow
             return;
         }
         pluginsAvailable = true;
+        reviewedManagement = PluginManagement.HasReviewedManagement(probe.Output);
         try
         {
             PluginCatalog.ItemsSource = PluginManagement.Entries(
@@ -65,7 +69,9 @@ public partial class MainWindow
             InstalledPlugins.ItemsSource = PluginManagement.Entries(
                 (await ConfigCommand(PluginManagement.List())).Json(), true);
             pluginListLoaded = true;
-            PluginState.Text = "官方预设与磁盘配置已读取。已启用仅代表配置状态；未探测服务是否运行。";
+            PluginState.Text = reviewedManagement
+                ? "官方预设与磁盘配置已读取。已启用仅表示配置状态，运行仍未检查；Android UNIX 环境不适用于 Windows。"
+                : "当前 CLI 尚不支持原子审阅与设置接口。可以查看、禁用或删除；安装、启用、更新及配置编辑需要新版 CLI。";
         }
         catch
         {
@@ -77,16 +83,25 @@ public partial class MainWindow
 
     private async void RefreshPlugins(object sender, RoutedEventArgs e) => await Perform(RefreshPluginView);
 
-    private void EnsurePluginMutation()
+    private void EnsurePluginMutation(bool requireReview = true)
     {
         if (!pluginsAvailable || !pluginListLoaded || config is null)
             throw new InvalidOperationException("请先读取当前配置的插件列表。");
+        if (requireReview && !reviewedManagement)
+            throw new InvalidOperationException("当前 CLI 缺少原子审阅接口，请更新后再操作；配置未改变。");
         if (Unsaved)
             throw new InvalidOperationException("主配置有未保存的修改，请保存或撤销后再操作插件。");
     }
 
     private async Task<PluginManifest> ReadPlugin(string[] args)
-        => PluginManagement.Manifest((await ConfigCommand(args)).Json());
+    {
+        var response = (await ConfigCommand(args)).Json();
+        return args.Contains("--fingerprint") ? PluginManagement.ReviewedManifest(response)
+            : PluginManagement.Manifest(response);
+    }
+
+    private string[] InspectPlugin(string id, bool registry = false) => reviewedManagement
+        ? PluginManagement.InspectReviewed(id, registry) : PluginManagement.Inspect(id, registry);
 
     private bool ReviewPlugin(string title, PluginManifest manifest, string explanation, string action)
     {
@@ -105,14 +120,14 @@ public partial class MainWindow
     private async void InspectCatalogPlugin(object sender, RoutedEventArgs e) => await Perform(async () =>
     {
         if (!pluginsAvailable || PluginCatalog.SelectedItem is not PluginEntry row) return;
-        var manifest = await ReadPlugin(PluginManagement.Inspect(row.Id, registry: true));
+        var manifest = await ReadPlugin(InspectPlugin(row.Id, registry: true));
         ReviewPlugin("官方插件清单", manifest, "预览不会运行插件或修改配置。", "关闭");
     });
 
     private async void InspectInstalledPlugin(object sender, RoutedEventArgs e) => await Perform(async () =>
     {
         if (!pluginsAvailable || InstalledPlugins.SelectedItem is not PluginEntry row) return;
-        var manifest = await ReadPlugin(PluginManagement.Inspect(row.Id));
+        var manifest = await ReadPlugin(InspectPlugin(row.Id));
         ReviewPlugin("已安装插件清单", manifest, row.Status + "；来源文件：" + row.Path, "关闭");
     });
 
@@ -120,23 +135,23 @@ public partial class MainWindow
     {
         EnsurePluginMutation();
         if (PluginCatalog.SelectedItem is not PluginEntry row) return;
-        var manifest = await ReadPlugin(PluginManagement.Inspect(row.Id, registry: true));
+        var manifest = await ReadPlugin(InspectPlugin(row.Id, registry: true));
         if (ReviewPlugin("安装官方插件", manifest, "仅写入默认禁用的配置片段；不安装软件、不启动进程。", "禁用状态安装"))
-            await ChangePlugin(PluginManagement.Install(row.Id), "插件已安装，保持禁用。");
+            await ChangePlugin(PluginManagement.InstallReviewed(manifest), "插件已安装，保持禁用。");
     });
 
     private async void InstallWindowsNpmPlugin(object sender, RoutedEventArgs e) => await Perform(async () =>
     {
         EnsurePluginMutation();
         if (PluginCatalog.SelectedItem is not PluginEntry { Id: "desktop-commander" }) return;
-        var official = await ReadPlugin(PluginManagement.Inspect("desktop-commander", registry: true));
+        var official = await ReadPlugin(PluginManagement.InspectReviewed("desktop-commander", registry: true));
         var variant = PluginManagement.WindowsNpmVariant(official);
         var temp = Directory.CreateTempSubdirectory("ssmcp-plugin-win-");
         try
         {
             var path = Path.Combine(temp.FullName, "manifest.json");
             File.WriteAllText(path, variant, new UTF8Encoding(false));
-            var manifest = await ReadPlugin(PluginManagement.InspectFile(path));
+            var manifest = await ReadPlugin(PluginManagement.InspectFileReviewed(path));
             if (!ReviewPlugin("安装 Windows npm 清单", manifest,
                 "这是官方预设的 Windows .cmd 命令变体；不安装 npm 软件、不运行程序。请先自行审核并确认 PATH。", "禁用状态安装")) return;
             await ChangePlugin(PluginManagement.InstallFile(path), "Windows npm 清单已安装，保持禁用。");
@@ -152,7 +167,7 @@ public partial class MainWindow
             Title = "选择本地插件 JSON 清单", Filter = "插件清单 (*.json)|*.json", CheckFileExists = true
         };
         if (picker.ShowDialog(this) != true) return;
-        var manifest = await ReadPlugin(PluginManagement.InspectFile(picker.FileName));
+        var manifest = await ReadPlugin(PluginManagement.InspectFileReviewed(picker.FileName));
         var installed = (InstalledPlugins.ItemsSource as PluginEntry[])?.SingleOrDefault(row => row.Id == manifest.Id);
         if (installed is null)
         {
@@ -178,31 +193,61 @@ public partial class MainWindow
     {
         EnsurePluginMutation();
         if (InstalledPlugins.SelectedItem is not PluginEntry { Enabled: false } row) return;
-        var manifest = await ReadPlugin(PluginManagement.Inspect(row.Id));
+        var manifest = await ReadPlugin(InspectPlugin(row.Id));
         if (!ReviewPlugin("启用插件", manifest,
             "此操作允许发布端按需执行清单声明的 MCP 程序。程序拥有发布端用户权限，不是沙箱。"
             + "已在线的发布端可能重新加载配置；此操作并不证明服务正在运行。", "确认启用")) return;
-        // Detect changes made outside the GUI during review. The CLI independently checks conflicts during mutation.
-        var current = await ReadPlugin(PluginManagement.Inspect(row.Id));
-        if (manifest.Json != current.Json)
-            throw new InvalidOperationException("审阅期间清单已变更，请刷新并重新审阅。");
-        await ChangePlugin(PluginManagement.Enable(row.Id), "插件配置已启用；实际运行状态未知。");
+        // The exact content is checked atomically by the CLI under its configuration lock.
+        await ChangePlugin(PluginManagement.EnableExact(manifest), "插件配置已启用；实际运行状态未知。");
     });
 
     private async void UpdatePlugin(object sender, RoutedEventArgs e) => await Perform(async () =>
     {
         EnsurePluginMutation();
         if (InstalledPlugins.SelectedItem is not PluginEntry row) return;
-        var manifest = await ReadPlugin(PluginManagement.Inspect(row.Id, registry: true));
+        var manifest = await ReadPlugin(PluginManagement.InspectUpdate(row.Id));
         if (ReviewPlugin("更新至官方预设", manifest,
             $"当前安装：{row.Version}（{row.Status}）。更新可能替换自定义命令；保留当前启用状态。"
             + "若已启用，在线发布端可能重新加载配置；确认前不会更改配置。", "确认更新"))
-            await ChangePlugin(PluginManagement.Update(row.Id), "插件配置已更新；实际运行状态未知。");
+            await ChangePlugin(PluginManagement.UpdateReviewed(manifest), "插件配置已更新；实际运行状态未知。");
+    });
+
+    private async void ConfigurePlugin(object sender, RoutedEventArgs e) => await Perform(async () =>
+    {
+        EnsurePluginMutation();
+        if (InstalledPlugins.SelectedItem is not PluginEntry row) return;
+        var settings = PluginManagement.ParseSettings((await ConfigCommand(PluginManagement.Settings(row.Id))).Json(), row);
+        if (settings.Fields.Length == 0)
+        {
+            Notify("该插件没有可安全编辑的结构化设置；可审阅清单。");
+            return;
+        }
+        if (settings.Enabled)
+        {
+            Notify("请先禁用插件，再编辑设置。", true);
+            return;
+        }
+        var dialog = new FormDialog(this, "插件设置", "更新单项设置并核对旧值，仅写入禁用配置；不会启动插件。", "保存");
+        var choose = dialog.Choices("设置项", settings.Fields.Select(f => (object)f.Key));
+        var first = settings.Fields[0];
+        var value = dialog.TextField("新整数值", first.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var detail = dialog.TextField("允许范围 / 默认值", "", multiline: true);
+        detail.IsReadOnly = true;
+        void ShowSetting()
+        {
+            var f = settings.Fields[choose.SelectedIndex];
+            value.Text = f.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            detail.Text = $"{f.Description}\n{f.Minimum}–{f.Maximum}，默认 {f.Default}";
+        }
+        choose.SelectionChanged += (_, _) => { if (choose.SelectedIndex >= 0) ShowSetting(); };
+        ShowSetting();
+        if (dialog.ShowDialog() == true)
+            await ChangePlugin(PluginManagement.Configure(row.Id, settings.Fields[choose.SelectedIndex], value.Text), "插件设置已保存；保持禁用。");
     });
 
     private async void DisablePlugin(object sender, RoutedEventArgs e) => await Perform(async () =>
     {
-        EnsurePluginMutation();
+        EnsurePluginMutation(requireReview: false);
         if (InstalledPlugins.SelectedItem is not PluginEntry { Enabled: true } row) return;
         if (Confirm("禁用插件", $"禁用 {row.Name} ({row.Id}) 的配置片段；不卸载软件，也不确认进程已经停止。", "禁用"))
             await ChangePlugin(PluginManagement.Disable(row.Id), "插件配置已禁用。");
@@ -210,7 +255,7 @@ public partial class MainWindow
 
     private async void RemovePlugin(object sender, RoutedEventArgs e) => await Perform(async () =>
     {
-        EnsurePluginMutation();
+        EnsurePluginMutation(requireReview: false);
         if (InstalledPlugins.SelectedItem is not PluginEntry row) return;
         if (Confirm("删除插件", $"删除 {row.Name} ({row.Id}) 的托管配置片段；不删除上游程序或用户数据。", "删除配置"))
             await ChangePlugin(PluginManagement.Remove(row.Id), "插件配置片段已删除。");

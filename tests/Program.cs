@@ -261,3 +261,64 @@ using (var adapted = System.Text.Json.JsonDocument.Parse(PluginManagement.Window
     Check(adapted.RootElement.GetProperty("config").GetString() ==
         @"command = ""desktop-commander.cmd""" + (char)10 + "args = []" + (char)10, "Only the reviewed command changes");
 Console.WriteLine("Plugin registry, strict argv and manifest preview checks passed.");
+
+var digest = new string('a', 64);
+var review = npmManifest with { Fingerprint = digest, Json = "synthetic-secret-never-in-argv" };
+Check(PluginManagement.InstallReviewed(review).SequenceEqual(["plugin", "install-reviewed", "desktop-commander", digest]),
+    "Registry installation sends only the reviewed fingerprint");
+Check(PluginManagement.UpdateReviewed(review).SequenceEqual(["plugin", "update-reviewed", "desktop-commander", digest, "--yes"])
+    && PluginManagement.EnableExact(review).SequenceEqual(["plugin", "enable-exact", "desktop-commander", digest, "--yes"]),
+    "Reviewed update/enable transmit no manifest bytes");
+Check(!PluginManagement.HasReviewedManagement("Usage: ssmcp plugin COMMAND [OPTIONS] --registry"),
+    "Legacy CLI cannot trigger unsafe reviewed mutations");
+using (var schema = System.Text.Json.JsonDocument.Parse("""
+    {"schema_version":1,"id":"p2mcp","version":"1","kind":"mcp-resource","source":"installed","enabled":false,
+     "fields":[{"key":"port","type":"integer","minimum":1,"maximum":65535,"value":7330,"default":7330,
+                "mutable_when_disabled":true,"description":"Loopback port"}]}
+    """))
+{
+    var settings = PluginManagement.ParseSettings(schema.RootElement,
+        new PluginEntry("p2mcp","P2MCP","1","Synthetic",false,"config.d/file.toml"));
+    Check(PluginManagement.Configure("p2mcp", settings.Fields.Single(), "7399").SequenceEqual(
+        ["plugin","configure","p2mcp","port","7330","7399"]), "Typed settings use old-value CAS");
+    try { PluginManagement.Configure("p2mcp", settings.Fields.Single(), "65536"); throw new Exception("Invalid port accepted"); }
+    catch (InvalidOperationException) { }
+}
+
+if (args.Contains("--real-plugins"))
+{
+    // Test the exact GUI argv builder against a caller-supplied, real candidate CLI
+    // copied into the normal embedded location; never use the user's real config.
+    var temp = Directory.CreateTempSubdirectory("ssmcp-win-plugin-check-");
+    try
+    {
+        var file = Path.Combine(temp.FullName, "config.toml");
+        File.WriteAllText(file, "");
+        var cli = new Cli();
+        async Task<CliResult> Run(string[] command)
+        {
+            var result = await cli.RunAsync(command, file);
+            result.RequireSuccess();
+            return result;
+        }
+        Check(PluginManagement.HasReviewedManagement((await Run(["plugin","--help"])).Output), "Expected new fingerprint API");
+        var initial = PluginManagement.ReviewedManifest((await Run(PluginManagement.InspectReviewed("p2mcp", true))).Json());
+        await Run(PluginManagement.InstallReviewed(initial));
+        var row = PluginManagement.Entries((await Run(PluginManagement.List())).Json(), true).Single();
+        Check(row.Enabled == false, "Actual CLI installation stays disabled");
+        var settings = PluginManagement.ParseSettings((await Run(PluginManagement.Settings(row.Id))).Json(), row);
+        await Run(PluginManagement.Configure(row.Id, settings.Fields.Single(), "7399"));
+        Check((await cli.RunAsync(PluginManagement.EnableExact(initial), file)).ExitCode != 0, "Stale fingerprint rejected by actual CLI");
+        var updated = PluginManagement.ReviewedManifest((await Run(PluginManagement.InspectReviewed(row.Id))).Json());
+        await Run(PluginManagement.EnableExact(updated));
+        var planned = PluginManagement.ReviewedManifest((await Run(PluginManagement.InspectUpdate(row.Id))).Json());
+        await Run(PluginManagement.UpdateReviewed(planned));
+        row = PluginManagement.Entries((await Run(PluginManagement.List())).Json(), true).Single();
+        Check(row.Enabled == true && PluginManagement.ParseSettings((await Run(PluginManagement.Settings(row.Id))).Json(), row).Fields.Single().Value == 7399, "Actual update preserves configured port");
+        await Run(PluginManagement.Disable(row.Id));
+        await Run(PluginManagement.Remove(row.Id));
+        Check(PluginManagement.Entries((await Run(PluginManagement.List())).Json(), true).Length == 0, "Actual cleanup");
+        Console.WriteLine("Actual SSMCP candidate fingerprint/typed setting lifecycle passed.");
+    }
+    finally { temp.Delete(recursive:true); }
+}

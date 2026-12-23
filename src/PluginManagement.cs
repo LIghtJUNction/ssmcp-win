@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -10,10 +11,13 @@ internal sealed record PluginEntry(string Id, string Name, string Version, strin
 }
 
 internal sealed record PluginManifest(string Id, string Name, string Version, string Description, string Homepage,
-    string Config, string Json)
+    string Config, string Json, string? Fingerprint = null)
 {
     public string Review => $"{Name} ({Id}) · {Version}\n{Description}\n来源：{Homepage}\n\n{Config}";
 }
+
+internal sealed record PluginSetting(string Key, int Value, int Minimum, int Maximum, int Default, string Description);
+internal sealed record PluginSettings(string Id, bool Enabled, PluginSetting[] Fields);
 
 internal static class PluginManagement
 {
@@ -24,6 +28,63 @@ internal static class PluginManagement
     private static string Required(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             && value.GetString() is { Length: > 0 } text ? text : throw new InvalidOperationException("插件 CLI 返回了不完整的清单。");
+
+    public static bool HasReviewedManagement(string help) => new[] {
+        "install-reviewed ID FINGERPRINT", "update-reviewed ID FINGERPRINT", "enable-exact ID FINGERPRINT",
+        "inspect ID --update", "inspect ID --fingerprint", "configure ID KEY OLD NEW", "config ID [--registry]"
+    }.All(token => help.Contains(token, StringComparison.Ordinal));
+
+    public static string[] InstallReviewed(PluginManifest manifest) =>
+        ["plugin", "install-reviewed", Id(manifest.Id), Fingerprint(manifest)];
+    public static string[] UpdateReviewed(PluginManifest manifest) =>
+        ["plugin", "update-reviewed", Id(manifest.Id), Fingerprint(manifest), "--yes"];
+    public static string[] EnableExact(PluginManifest manifest) =>
+        ["plugin", "enable-exact", Id(manifest.Id), Fingerprint(manifest), "--yes"];
+    private static string Fingerprint(PluginManifest manifest) => manifest.Fingerprint is string value
+        && Regex.IsMatch(value, "^[a-f0-9]{64}$", RegexOptions.CultureInvariant)
+        ? value : throw new InvalidOperationException("缺少已审阅的清单指纹。");
+    public static string[] InspectUpdate(string id) => ["plugin", "inspect", Id(id), "--update", "--fingerprint"];
+    public static string[] InspectReviewed(string id, bool registry = false) => registry
+        ? ["plugin", "inspect", Id(id), "--registry", "--fingerprint"] : ["plugin", "inspect", Id(id), "--fingerprint"];
+    public static string[] InspectFileReviewed(string path) => ["plugin", "inspect", "--fingerprint", "--", FilePath(path)];
+    public static string[] Settings(string id) => ["plugin", "config", Id(id)];
+
+    public static string[] Configure(string id, PluginSetting field, string input)
+    {
+        if (!int.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            || value < field.Minimum || value > field.Maximum)
+            throw new InvalidOperationException($"请输入 {field.Minimum} 至 {field.Maximum} 的整数。");
+        return ["plugin", "configure", Id(id), Id(field.Key), field.Value.ToString(CultureInfo.InvariantCulture),
+            value.ToString(CultureInfo.InvariantCulture)];
+    }
+
+    public static PluginSettings ParseSettings(JsonElement element, PluginEntry selected)
+    {
+        if (element.GetProperty("schema_version").GetInt32() != 1 || Required(element, "kind") != "mcp-resource"
+            || Required(element, "source") != "installed" || Required(element, "id") != selected.Id
+            || Required(element, "version") != selected.Version
+            || element.GetProperty("enabled").GetBoolean() != selected.Enabled)
+            throw new InvalidOperationException("插件配置已变化或格式不受支持，请刷新。");
+        var enabled = element.GetProperty("enabled").GetBoolean();
+        var fields = new List<PluginSetting>();
+        var keys = new HashSet<string>();
+        foreach (var field in element.GetProperty("fields").EnumerateArray())
+        {
+            var key = Id(Required(field, "key"));
+            if (!keys.Add(key)) throw new InvalidOperationException("设置包含重复字段。");
+            // Do not guess the semantics of unrecognized settings or expose sensitive values.
+            if (Required(field, "type") != "integer" || !field.GetProperty("mutable_when_disabled").GetBoolean())
+                continue;
+            var min = field.GetProperty("minimum").GetInt32();
+            var max = field.GetProperty("maximum").GetInt32();
+            var current = field.GetProperty("value").GetInt32();
+            var initial = field.GetProperty("default").GetInt32();
+            if (min > max || current < min || current > max || initial < min || initial > max)
+                throw new InvalidOperationException("插件返回的设置范围无效。");
+            fields.Add(new PluginSetting(key, current, min, max, initial, Required(field, "description")));
+        }
+        return new PluginSettings(selected.Id, enabled, fields.ToArray());
+    }
 
     public static string[] Search(string query) => string.IsNullOrWhiteSpace(query)
         ? ["plugin", "search"] : ["plugin", "search", "--", query.Trim()];
@@ -76,6 +137,14 @@ internal static class PluginManagement
             ? @"command = ""desktop-commander.cmd""" : line));
         return JsonSerializer.Serialize(new { schema_version = 1, id = manifest.Id, name = manifest.Name,
             version = manifest.Version, description = manifest.Description, homepage = manifest.Homepage, config });
+    }
+
+    public static PluginManifest ReviewedManifest(JsonElement element)
+    {
+        var fingerprint = Required(element, "fingerprint");
+        var manifest = Manifest(element.GetProperty("manifest")) with { Fingerprint = fingerprint };
+        _ = Fingerprint(manifest);
+        return manifest;
     }
 
     public static PluginManifest Manifest(JsonElement element)

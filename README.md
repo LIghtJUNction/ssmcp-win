@@ -22,9 +22,9 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 新源码中的「插件」页可以搜索官方注册表（p2mcp、Desktop Commander）、查看清单与已安装状态、以禁用状态安装预设或导入本地 JSON 清单，并在审阅后启用、更新、禁用或删除。配置写入所选主配置的 .d 目录；应用不自动安装第三方软件，不把配置启用误报为实际运行。
 
-Desktop Commander 在 Windows 上通常需要自行安装 npm 包并确认 desktop-commander.cmd 在 PATH 中；GUI 可明确选择 Windows npm .cmd 版本并预览变更后的清单，或手工导入其他可用命令路径；不会自动安装依赖。插件特性需要新内置 CLI，旧安装包不会因读取注册表而自动获得此能力。
+Desktop Commander 在 Windows 上通常需要自行安装 npm 包并确认 desktop-commander.cmd 在 PATH 中；GUI 可明确选择 Windows npm .cmd 版本并预览变更后的清单，或手工导入其他可用命令路径；不会自动安装依赖。插件特性需要新内置 CLI。支持 SHA-256 清单指纹原子审阅与类型化设置（禁用插件后编辑安全字段、校验旧值）。旧版 0.30.7 CLI 不支持新契约，安装、启用、更新和设置编辑禁用并提示升级；仍可查看、禁用或删除。Android UNIX 环境是平台专属伴侣，不在 Windows 上伪装成可安装插件。
 
-Windows v0.2.10 绑定 SSMCP 0.30.7 CLI；正式安装包以 GitHub Release 中的构建结果为准。旧版应用的配置及已保存授权会在升级后保留，旧版挂载不会自动转换为插件。
+Windows v0.2.11 绑定 SSMCP 0.30.8 CLI；正式安装包以 GitHub Release 中的构建结果为准。旧版应用的配置及已保存授权会在升级后保留，旧版挂载不会自动转换为插件。
 
 目前未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
 

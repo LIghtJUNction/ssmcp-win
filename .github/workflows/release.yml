@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: LIghtJUNction/ssmcp
-          ref: 5515fe091bde406f7198fee11fc36ff8abbcb17f
+          ref: 8d391c51f0e44f9b435b9f0e8ed5a5dad5376fa2
           path: .upstream/ssmcp
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -56,9 +56,9 @@ jobs:
         run: |
           Push-Location .upstream/ssmcp
           $cliHead = git rev-parse HEAD
-          if ($LASTEXITCODE -ne 0 -or $cliHead -ne '5515fe091bde406f7198fee11fc36ff8abbcb17f') { throw 'Unexpected CLI source commit' }
+          if ($LASTEXITCODE -ne 0 -or $cliHead -ne '8d391c51f0e44f9b435b9f0e8ed5a5dad5376fa2') { throw 'Unexpected CLI source commit' }
           $cliTree = git rev-parse 'HEAD^{tree}'
-          if ($LASTEXITCODE -ne 0 -or $cliTree -ne '9b46f46ccee96f27d4034e8b9867670415ec72bb') { throw 'Unexpected CLI source tree' }
+          if ($LASTEXITCODE -ne 0 -or $cliTree -ne '70c9395b8227318c64d918e8bdd549bbd0af4604') { throw 'Unexpected CLI source tree' }
           rustup target add x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
@@ -92,10 +92,10 @@ jobs:
           $name = "ssmcp-win-v$version-x64.zip"
           New-Item -ItemType Directory -Path dist | Out-Null
           $metadata = Get-Content artifacts/win-x64/cli-source.json -Raw | ConvertFrom-Json
-          if ($metadata.dirty -or $metadata.commit -ne '5515fe091bde406f7198fee11fc36ff8abbcb17f') { throw 'Unexpected CLI source' }
+          if ($metadata.dirty -or $metadata.commit -ne '8d391c51f0e44f9b435b9f0e8ed5a5dad5376fa2') { throw 'Unexpected CLI source' }
           if ((Get-FileHash artifacts/win-x64/cli/ssmcp.exe).Hash.ToLower() -ne $metadata.sha256) { throw 'CLI checksum mismatch' }
           $cliVersion = & ./artifacts/win-x64/cli/ssmcp.exe --version
-          if ($LASTEXITCODE -ne 0 -or ($cliVersion | Out-String).Trim() -ne 'ssmcp 0.30.4') { throw 'Bundled Windows CLI version smoke test failed' }
+          if ($LASTEXITCODE -ne 0 -or ($cliVersion | Out-String).Trim() -ne 'ssmcp 0.30.7') { throw 'Bundled Windows CLI version smoke test failed' }
           $routeUsage = & ./artifacts/win-x64/cli/ssmcp.exe route --help
           if ($LASTEXITCODE -ne 0 -or ($routeUsage | Out-String) -notmatch 'route login USER@RELAY .*--device-code') { throw 'Bundled CLI does not advertise route device-code login' }
           if (($routeUsage | Out-String) -notmatch 'route terminal USER@RELAY DEVICE cmd\|powershell COMMAND') { throw 'Bundled CLI does not advertise the dedicated terminal command' }
@@ -135,7 +135,7 @@ jobs:
           foreach ($file in @('SSMCP.exe','SSMCP.dll','cli/ssmcp.exe','cli-source.json','upgrade-fixture.txt')) {
             "Older-version fixture: $file" | Set-Content "old-payload/$file" -Encoding ascii
           }
-          python scripts/msi.py old-payload 0.2.8 old-installer.wxs
+          python scripts/msi.py old-payload 0.2.9 old-installer.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./.wix/wix.exe build -arch x64 -ext WixToolset.Util.wixext/5.0.2 -o older-fixture.msi old-installer.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -185,4 +185,4 @@ jobs:
             echo "Release $tag already exists; leaving it unchanged."
             exit 0
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SSMCP for Windows $tag" --generate-notes --notes "Windows x64：完整 MSI 和便携 ZIP 内置 .NET；轻量 MSI 需要 Microsoft .NET 11 Desktop Runtime（x64）。两种 MSI 均为当前用户安装，图形安装完成时默认勾选打开 SSMCP。客户端右上角可检查更新，校验安装包后打开 Windows 安装。使用 SHA256SUMS.txt 核对下载完整性。内置 CLI 为 SSMCP v0.30.4，来自固定源码提交 5515fe091bde406f7198fee11fc36ff8abbcb17f。本版本不提供 Authenticode 签名或 ARM64 包。" "ssmcp-win-$tag-x64.msi" "ssmcp-win-$tag-x64-light.msi" "ssmcp-win-$tag-x64.zip" SHA256SUMS.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SSMCP for Windows $tag" --generate-notes --notes "Windows x64：完整 MSI 和便携 ZIP 内置 .NET；轻量 MSI 需要 Microsoft .NET 11 Desktop Runtime（x64）。两种 MSI 均为当前用户安装，图形安装完成时默认勾选打开 SSMCP。客户端右上角可检查更新，校验安装包后打开 Windows 安装。使用 SHA256SUMS.txt 核对下载完整性。内置 CLI 为 SSMCP v0.30.7，来自固定源码提交 8d391c51f0e44f9b435b9f0e8ed5a5dad5376fa2。本版本不提供 Authenticode 签名或 ARM64 包。" "ssmcp-win-$tag-x64.msi" "ssmcp-win-$tag-x64-light.msi" "ssmcp-win-$tag-x64.zip" SHA256SUMS.txt

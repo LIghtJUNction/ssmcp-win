@@ -43,7 +43,19 @@ def check(binary):
                 "explicit config no longer validates after save")
         run("config", "save", payload={"original": None, "contents": ""}, success=False)
         require(json.loads(run("config", "read")) == body, "stale save overwrote contents")
-        print("PASS: fresh default, explicit missing validation, first save, stale-write protection")
+        dynamic = 'publisher_name = "${HOSTNAME}"\n' + body
+        run("config", "save", payload={"original": body, "contents": dynamic})
+        require(json.loads(run("config", "read")) == dynamic,
+                "runtime hostname marker must remain literal in persisted configuration")
+        require(json.loads(run("config", "validate"))["valid"] is True,
+                "bundled CLI must support the runtime hostname marker")
+        explicit = 'publisher_name = "my-desktop"\n' + body
+        run("config", "save", payload={"original": dynamic, "contents": explicit})
+        require(json.loads(run("config", "read")) == explicit,
+                "explicit device name must remain unchanged")
+        require(json.loads(run("config", "validate"))["valid"] is True,
+                "explicit custom device name must remain supported")
+        print("PASS: fresh default, explicit missing validation, first save, stale-write protection, runtime hostname marker and explicit override")
 
 
 if __name__ == "__main__":

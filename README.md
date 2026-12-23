@@ -24,7 +24,7 @@ Windows 桌面客户端通过随附的 `cli/ssmcp.exe` 发布本机资源，与 
 
 Desktop Commander 在 Windows 上通常需要自行安装 npm 包并确认 desktop-commander.cmd 在 PATH 中；GUI 可明确选择 Windows npm .cmd 版本并预览变更后的清单，或手工导入其他可用命令路径；不会自动安装依赖。插件特性需要新内置 CLI，旧安装包不会因读取注册表而自动获得此能力。
 
-Windows v0.2.9 使用 SSMCP 0.30.4 CLI；请确认下载的正式发行包含该 CLI 版本。旧版应用的配置及已保存授权会在升级后保留，旧版挂载不会自动转换为插件。
+Windows v0.2.10 绑定 SSMCP 0.30.7 CLI；正式安装包以 GitHub Release 中的构建结果为准。旧版应用的配置及已保存授权会在升级后保留，旧版挂载不会自动转换为插件。
 
 目前未提供代码签名或 ARM64 安装包。可使用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 Release 中的 `SHA256SUMS.txt`。校验和用于检查文件完整性，并不代替发布者签名。
 
@@ -67,10 +67,10 @@ ssmcp route terminal USER@RELAY DEVICE powershell "Write-Output SSMCP"
 
 在发布选项中展开「临时配置」，选择「当前文件」或「独立 TOML」。前者读取主文件及其配置片段。后者把文本通过标准输入交给 `ssmcp -F -`，跳过磁盘上的配置片段和 `ssmcp.env`。独立 TOML 中的相对路径从 Windows 用户主目录解析。
 
-两种来源都可以逐行覆盖字段。以下两行会临时修改设备名和一个目标的端口。
+两种来源都可以逐行覆盖字段。新版 SSMCP CLI 的默认发布设备名配置为 `publisher_name = "${HOSTNAME}"`，启动时解析本机主机名（需要捆绑支持此占位符的 CLI 版本）；无需保存固定机器名。有需要时可显式指定一个自定义设备名。以下两行仅演示临时覆盖设备名和一个目标的端口，不是默认配置。
 
 ```text
-/publisher_name=light
+/publisher_name=my-desktop
 /hosts/alice@example.com/server_port=8443
 ```
 

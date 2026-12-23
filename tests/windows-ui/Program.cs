@@ -697,7 +697,8 @@ internal static class Program
             var item = Get<Button>(oldWindow, "MenuButton").ContextMenu.Items.OfType<MenuItem>()
                 .Single(menu => Equals(menu.Tag, "Plugins"));
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            WaitFor(() => Get<DataGrid>(oldWindow, "PluginCatalog").Items.Count == 2);
+            WaitFor(() => Get<DataGrid>(oldWindow, "PluginCatalog").Items.Count == 2 &&
+                !(bool)typeof(MainWindow).GetField("busy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(oldWindow)!);
             Get<DataGrid>(oldWindow, "PluginCatalog").SelectedIndex = 0;
             Check(!Get<Button>(oldWindow, "PluginInstallButton").IsEnabled &&
                   !Get<Button>(oldWindow, "PluginImportButton").IsEnabled &&

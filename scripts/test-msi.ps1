@@ -90,7 +90,7 @@ try {
         }
     }
     $installedVersion = & (Join-Path $install 'cli\ssmcp.exe') --version
-    if ($LASTEXITCODE -ne 0 -or ($installedVersion | Out-String).Trim() -ne 'ssmcp 0.30.13') {
+    if ($LASTEXITCODE -ne 0 -or ($installedVersion | Out-String).Trim() -ne 'ssmcp 0.30.15') {
         throw 'Installed CLI did not execute correctly'
     }
     $installedRouteUsage = & (Join-Path $install 'cli\ssmcp.exe') route --help

@@ -24,6 +24,13 @@
         <CornerRadius x:Key="CardRadius">14</CornerRadius>
         <CornerRadius x:Key="ControlRadius">8</CornerRadius>
         <Thickness x:Key="CardPadding">16,14</Thickness>
+        <SolidColorBrush x:Key="AccentSoft" Color="#22A3BFFF"/>
+        <SolidColorBrush x:Key="DangerSoft" Color="#22FF9C95"/>
+        <SolidColorBrush x:Key="WaitingSoft" Color="#22FFB469"/>
+        <SolidColorBrush x:Key="SurfaceElevated" Color="#1E1E24"/>
+        <CornerRadius x:Key="CardRadius">14</CornerRadius>
+        <CornerRadius x:Key="ControlRadius">8</CornerRadius>
+        <Thickness x:Key="CardPadding">16,14</Thickness>
         <!-- Android v0.2.9, 3baf5918, res/drawable/mark.xml. -->
         <StreamGeometry x:Key="AndroidMark">M11.9,33.95L48.77,8.14C52.86,5.27 56.47,5.19 60.4,7.32L70.48,11.25Q76.37,14.44 70.64,18.46L32.14,45.41C26.41,49.43 32.14,57.62 37.88,53.61L65.73,34.1C71.46,30.09 76.21,31.65 82.11,34.84L89.98,39.1C98.42,44.18 99.56,58.02 88.1,66.05L51.23,91.86C47.14,94.73 43.53,94.81 39.6,92.68L29.52,88.75Q23.63,85.56 29.36,81.54L67.86,54.59C73.59,50.57 67.86,42.38 62.12,46.39L34.27,65.9C28.54,69.91 23.79,68.35 17.89,65.16L10.02,60.9C1.58,55.82 0.44,41.98 11.9,33.95Z</StreamGeometry>
         <FontFamily x:Key="BodyFont">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, Noto Sans, Noto Sans CJK SC</FontFamily>
@@ -305,6 +312,19 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style x:Key="StatusBadge" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="999"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="StatusBadgeText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="StatusBadge" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>

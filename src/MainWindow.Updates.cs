@@ -63,32 +63,33 @@ public partial class MainWindow
         {
             var current = DesktopVersion();
             var installed = InstalledFlavor();
-            Notify($"当前版本 v{current}，正在检查更新…");
+            Notify($"正在检查更新（当前 v{current} · {((installed ?? UpdateFlavor.Full) == UpdateFlavor.Light ? "轻量版" : "完整版")}）…");
             var updater = new ReleaseUpdates(UpdateHttp);
             var release = await updater.CheckAsync(current, installed ?? UpdateFlavor.Full, token);
             timeout.CancelAfter(Timeout.InfiniteTimeSpan);
             if (closing) return;
             if (release is null)
             {
-                Notify($"当前版本 v{current}，无需更新。");
+                Notify($"已是最新稳定版（v{current}），无需更新。");
                 return;
             }
             if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
                 release = release with { Installer = null };
             if (CreateUpdateOffer(current, release, installed is not null).ShowDialog() != true || closing)
             {
-                if (!closing) Notify($"最新版本 v{release.Version}，尚未安装。");
+                if (!closing) Notify($"已跳过安装 v{release.Version}，当前仍为 v{current}。");
                 return;
             }
             if (release.Installer is null)
             {
                 Open(release.Page.AbsoluteUri);
-                Notify($"已打开官方发布页；当前版本 v{current}。");
+                Notify($"已打开 v{release.Version} 发布页，请手动下载校验；当前仍为 v{current}。");
                 return;
             }
 
             timeout.CancelAfter(TimeSpan.FromMinutes(4));
-            Notify($"正在下载 v{release.Version} 并校验安装包…");
+            var sizeMiB = release.Installer.Size / (1024.0 * 1024.0);
+            Notify($"正在下载 v{release.Version}（{sizeMiB:F1} MiB）并核验 SHA-256…");
             directory = Directory.CreateTempSubdirectory("ssmcp-win-update-").FullName;
             file = Path.Combine(directory, "ssmcp-update.msi");
             await using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write,
@@ -103,20 +104,20 @@ public partial class MainWindow
             command.ArgumentList.Add("/i");
             command.ArgumentList.Add(file);
             using var installer = Process.Start(command) ?? throw new InvalidOperationException("无法打开 Windows 安装程序。");
-            Notify("安装包已通过校验，请在 Windows 安装窗口继续。");
+            Notify($"v{release.Version} SHA-256 校验通过，已拉起 Windows 安装向导。");
             await installer.WaitForExitAsync();
             if (!closing)
                 Notify(installer.ExitCode switch
                 {
-                    0 => "安装已完成，重新打开 SSMCP 使用新版。",
-                    1641 or 3010 => "安装已完成，Windows 提示需要重启。",
-                    1602 => "已取消安装，仍使用当前版本。",
-                    _ => $"Windows 安装未完成（错误码 {installer.ExitCode}）。",
+                    0 => $"已更新至 v{release.Version}，请重启 SSMCP 生效。",
+                    1641 or 3010 => $"已更新至 v{release.Version}，建议重启 Windows 完成生效。",
+                    1602 => $"已取消安装，当前仍为 v{current}。",
+                    _ => $"安装程序异常退出（msiexec 错误码 {installer.ExitCode}），可稍后重试或前往发布页下载。",
                 }, installer.ExitCode is not (0 or 1641 or 3010 or 1602));
         }
         catch (OperationCanceledException)
         {
-            if (!closing) Notify("连接或下载超时，可以稍后重试。", true);
+            if (!closing) Notify("检查或下载更新超时，请稍后重试或手动前往发布页。", true);
         }
         catch (Exception error) when (error is InvalidDataException or InvalidOperationException)
         {

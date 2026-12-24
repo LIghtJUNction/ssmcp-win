@@ -101,13 +101,17 @@
         <Grid Grid.Row="1" Width="{Binding ActualWidth, ElementName=Root}" MaxWidth="1260">
             <ScrollViewer x:Name="PageScroll" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="0,8,15,6">
-                    <Border x:Name="Notice" Visibility="Collapsed" Padding="13,7" Margin="0,0,0,14"
-                            Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Accent}" BorderThickness="2,0,0,0">
+                    <Border x:Name="Notice" Visibility="Collapsed" Padding="14,10" Margin="0,0,0,14"
+                            Background="{DynamicResource SurfaceElevated}" BorderBrush="{DynamicResource Accent}"
+                            BorderThickness="1" CornerRadius="12">
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="×" ToolTip="关闭提示" Click="DismissNotice" Style="{StaticResource Quiet}" Margin="10,0,0,0"/>
+                            <Border x:Name="NoticeBadge" DockPanel.Dock="Left" Style="{StaticResource StatusBadge}" Margin="0,1,10,0" VerticalAlignment="Top">
+                                <TextBlock x:Name="NoticeBadgeText" Text="提示" Style="{StaticResource StatusBadgeText}"/>
+                            </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock x:Name="NoticeText" TextWrapping="Wrap"/>
-                                <WrapPanel x:Name="NoticeActions" Visibility="Collapsed" Margin="0,7,0,0">
+                                <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="13.5"/>
+                                <WrapPanel x:Name="NoticeActions" Visibility="Collapsed" Margin="0,9,0,0">
                                     <Button x:Name="NoticePrimary" Style="{StaticResource Primary}" Click="ClickNoticePrimary"/>
                                     <Button x:Name="NoticeSecondary" Style="{StaticResource Action}" Click="ClickNoticeSecondary"/>
                                 </WrapPanel>

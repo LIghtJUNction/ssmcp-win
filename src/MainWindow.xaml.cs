@@ -166,7 +166,13 @@ public partial class MainWindow : Window
             return;
         ResetNoticeActions();
         NoticeText.Text = message;
-        Notice.SetResourceReference(Border.BorderBrushProperty, error ? "Danger" : "Accent");
+        var tone = error ? "Danger" : "Accent";
+        var softTone = error ? "DangerSoft" : "AccentSoft";
+        Notice.SetResourceReference(Border.BorderBrushProperty, tone);
+        NoticeBadge.SetResourceReference(Border.BorderBrushProperty, tone);
+        NoticeBadge.SetResourceReference(Border.BackgroundProperty, softTone);
+        NoticeBadgeText.SetResourceReference(TextBlock.ForegroundProperty, tone);
+        NoticeBadgeText.Text = error ? "异常" : "状态";
         NoticeText.SetResourceReference(TextBlock.ForegroundProperty, error ? "Danger" : "Text");
         Notice.Visibility = Visibility.Visible;
         PageScroll.ScrollToTop();

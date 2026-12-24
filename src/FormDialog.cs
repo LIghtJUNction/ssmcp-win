@@ -12,40 +12,70 @@ internal sealed class FormDialog : Window
     {
         Owner = owner;
         Title = title;
-        Width = 510;
-        MaxHeight = Math.Max(390, owner.ActualHeight - 30);
+        Width = 532;
+        MaxHeight = Math.Max(410, owner.ActualHeight - 30);
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         SetResourceReference(StyleProperty, typeof(Window));
 
-        var frame = new DockPanel { Margin = new Thickness(24) };
+        var frame = new DockPanel { Margin = new Thickness(24, 22, 24, 20) };
+        var footer = new Border
+        {
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 14, 0, 0),
+            Margin = new Thickness(0, 6, 0, 0),
+        };
+        footer.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+        DockPanel.SetDock(footer, Dock.Bottom);
+
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        accept = new Button { Content = acceptText, IsDefault = true };
+        accept = new Button { Content = acceptText, IsDefault = true, MinWidth = 96 };
         accept.SetResourceReference(StyleProperty, "Primary");
         accept.Click += (_, _) => DialogResult = true;
         buttons.Children.Add(accept);
-        var cancel = new Button { Content = "取消", IsCancel = true, MinWidth = 74 };
+        var cancel = new Button { Content = "取消", IsCancel = true, MinWidth = 82, Margin = new Thickness(0) };
         cancel.SetResourceReference(StyleProperty, "Action");
         buttons.Children.Add(cancel);
-        frame.Children.Add(buttons);
+        footer.Child = buttons;
+        frame.Children.Add(footer);
 
-        var heading = new TextBlock { Text = title, Margin = new Thickness(0, 0, 0, 9) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var badge = new Border { Margin = new Thickness(0, 2, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+        badge.SetResourceReference(StyleProperty, "StatusBadge");
+        var badgeText = new TextBlock { Text = "确认" };
+        badgeText.SetResourceReference(StyleProperty, "StatusBadgeText");
+        badge.Child = badgeText;
+        DockPanel.SetDock(badge, Dock.Left);
+        header.Children.Add(badge);
+
+        var heading = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap };
         heading.SetResourceReference(StyleProperty, "SectionTitle");
-        fields.Children.Add(heading);
+        header.Children.Add(heading);
+        fields.Children.Add(header);
+
         if (description.Length > 0)
         {
-            var detail = new TextBlock { Text = description, Margin = new Thickness(0, 0, 0, 14) };
+            var detailCard = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(14, 11),
+                Margin = new Thickness(0, 0, 0, 14),
+            };
+            detailCard.SetResourceReference(Border.BackgroundProperty, "Surface");
+            detailCard.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+            var detail = new TextBlock { Text = description, LineHeight = 20 };
             detail.SetResourceReference(StyleProperty, "Secondary");
-            fields.Children.Add(detail);
+            detailCard.Child = detail;
+            fields.Children.Add(detailCard);
         }
         frame.Children.Add(new ScrollViewer
         {
             Content = fields,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Margin = new Thickness(0, 0, 0, 13),
+            Margin = new Thickness(0, 0, 0, 8),
         });
         Content = frame;
     }

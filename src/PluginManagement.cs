@@ -5,9 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace Ssmcp.Windows;
 
-internal sealed record PluginEntry(string Id, string Name, string Version, string Description, bool? Enabled, string? Path)
+internal sealed record PluginEntry(string Id, string Name, string Version, string Description, bool? Enabled, string? Path,
+    bool? InstalledInCurrentConfig = null)
 {
     public string Status => Enabled switch { true => "配置已启用 · 运行未知", false => "配置已禁用", null => "官方预设" };
+    public string CatalogPresence => InstalledInCurrentConfig switch { true => "已安装", false => "尚未安装", null => "安装未知" };
+    public string Details => $"{Name} ({Id}) · {Version}\n{Description}\n来源：{Path ?? "官方预设目录"}";
 }
 
 internal sealed record PluginManifest(string Id, string Name, string Version, string Description, string Homepage,

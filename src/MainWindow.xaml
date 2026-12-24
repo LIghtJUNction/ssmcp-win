@@ -470,9 +470,13 @@
                                     <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="145"/>
                                 </DataGrid.Columns>
                             </DataGrid>
+                            <TextBlock x:Name="InstalledPluginDetails" Text="{Binding SelectedItem.Details, ElementName=InstalledPlugins, FallbackValue=请选择已安装插件, TargetNullValue=请选择已安装插件}"
+                                       Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" MaxHeight="108"
+                                       AutomationProperties.Name="已安装插件详情"/>
                             <WrapPanel Margin="0,8,0,0">
                                 <Button x:Name="PluginInspectInstalledButton" Content="清单…" Style="{StaticResource Quiet}" Click="InspectInstalledPlugin" IsEnabled="False"/>
-                                <Button x:Name="PluginSettingsButton" Content="配置…" Style="{StaticResource Quiet}" Click="ConfigurePlugin" IsEnabled="False"/>
+                                <Button x:Name="PluginSettingsButton" Content="配置…" Style="{StaticResource Quiet}" Click="ConfigurePlugin" IsEnabled="False"
+                                        ToolTip="先禁用插件，再编辑结构化设置" ToolTipService.ShowOnDisabled="True" AutomationProperties.HelpText="先禁用插件，再编辑结构化设置"/>
                                 <Button x:Name="PluginEnableButton" Content="启用…" Style="{StaticResource Quiet}" Click="EnablePlugin" IsEnabled="False"/>
                                 <Button x:Name="PluginDisableButton" Content="禁用…" Style="{StaticResource Quiet}" Click="DisablePlugin" IsEnabled="False"/>
                                 <Button x:Name="PluginUpdateButton" Content="更新至预设…" Style="{StaticResource Quiet}" Click="UpdatePlugin" IsEnabled="False"/>
@@ -491,9 +495,13 @@
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="插件" Binding="{Binding Name}" Width="*"/>
                                             <DataGridTextColumn Header="版本" Binding="{Binding Version}" Width="85"/>
+                                            <DataGridTextColumn Header="状态" Binding="{Binding CatalogPresence}" Width="100"/>
                                             <DataGridTextColumn Header="简介" Binding="{Binding Description}" Width="2*"/>
                                         </DataGrid.Columns>
                                     </DataGrid>
+                                    <TextBlock x:Name="CatalogPluginDetails" Text="{Binding SelectedItem.Details, ElementName=PluginCatalog, FallbackValue=请选择官方预设, TargetNullValue=请选择官方预设}"
+                                               Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" MaxHeight="108"
+                                               AutomationProperties.Name="官方预设详情"/>
                                     <WrapPanel Margin="0,8,0,0">
                                         <Button x:Name="PluginInspectCatalogButton" Content="预览清单…" Style="{StaticResource Quiet}" Click="InspectCatalogPlugin" IsEnabled="False"/>
                                         <Button x:Name="PluginInstallButton" Content="安装（默认禁用）…" Style="{StaticResource Action}" Click="InstallCatalogPlugin" IsEnabled="False"/>

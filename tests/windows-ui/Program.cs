@@ -603,6 +603,11 @@ internal static class Program
             Check(!Get<Button>(window, "PluginInstallButton").IsEnabled, "Select a preset before install");
             Get<DataGrid>(window, "PluginCatalog").SelectedIndex = 0;
             Check(Get<Button>(window, "PluginInstallButton").IsEnabled, "Selected preset can be installed disabled");
+            WaitFor(() => Get<TextBlock>(window, "CatalogPluginDetails").Text.Contains("P2MCP (p2mcp) · 1"));
+            Check(Get<TextBlock>(window, "CatalogPluginDetails").Text.Contains("Synthetic") &&
+                Get<TextBlock>(window, "CatalogPluginDetails").Text.Contains("官方预设目录"), "Catalog details reflect actual metadata");
+            string Presence(object row) => (string)row.GetType().GetProperty("CatalogPresence")!.GetValue(row)!;
+            Check(Presence(Get<DataGrid>(window, "PluginCatalog").Items[0]) == "尚未安装", "Catalog marker derives from current config");
 
             void Decide(string title, string button, bool cancel, string trigger)
             {
@@ -677,6 +682,13 @@ internal static class Program
             WaitFor(() => Get<DataGrid>(window, "InstalledPlugins").Items.Count == 1);
             Get<DataGrid>(window, "InstalledPlugins").SelectedIndex = 0;
             Check(Get<Button>(window, "PluginEnableButton").IsEnabled, "Installed plugin starts disabled");
+            WaitFor(() => Get<TextBlock>(window, "InstalledPluginDetails").Text.Contains("config.d/plugin-p2mcp.toml"));
+            Check(Get<TextBlock>(window, "InstalledPluginDetails").Text.Contains("P2MCP (p2mcp) · 1") &&
+                Get<TextBlock>(window, "InstalledPluginDetails").Text.Contains("Synthetic"), "Installed details reflect actual metadata");
+            Check(Get<Button>(window, "PluginSettingsButton").IsEnabled, "Disabled plugin can open existing settings");
+            Check(Presence(Get<DataGrid>(window, "PluginCatalog").Items[0]) == "已安装", "Catalog marker refreshes after install");
+            Get<DataGrid>(window, "PluginCatalog").SelectedIndex = 0;
+            Check(!Get<Button>(window, "PluginInstallButton").IsEnabled, "Already installed preset cannot be installed again");
             Decide("启用插件", "确认启用", false, "PluginEnableButton");
             Expect(fixture, ["plugin", "enable-exact", "p2mcp", new string('a', 64), "--yes"]);
             var installed = Get<DataGrid>(window, "InstalledPlugins");
@@ -685,6 +697,10 @@ internal static class Program
             Check(row.GetType().GetProperty("Enabled")!.GetValue(row) is true &&
                 ((string)row.GetType().GetProperty("Status")!.GetValue(row)!).Contains("运行未知"),
                 "Enabled is config status, not evidence of operation");
+            installed.SelectedIndex = 0;
+            Check(!Get<Button>(window, "PluginSettingsButton").IsEnabled &&
+                Get<Button>(window, "PluginDisableButton").IsEnabled,
+                "Enabled plugin must be disabled before editing structured settings");
             Check(!Invocations(fixture).Any(Launch), "Plugin UI never starts publication");
         }
         finally { CloseFixtureWindow(window); }

@@ -36,7 +36,7 @@ public partial class MainWindow
         PluginWindowsInstallButton.IsEnabled = PluginInstallButton.IsEnabled && official?.Id == "desktop-commander";
         PluginInspectInstalledButton.IsEnabled = pluginsAvailable && installed is not null;
         PluginEnableButton.IsEnabled = reviewedManagement && installed?.Enabled == false;
-        PluginSettingsButton.IsEnabled = reviewedManagement && installed is not null;
+        PluginSettingsButton.IsEnabled = reviewedManagement && pluginListLoaded && installed?.Enabled == false;
         PluginDisableButton.IsEnabled = pluginsAvailable && installed?.Enabled == true;
         PluginUpdateButton.IsEnabled = reviewedManagement && installed is not null;
         PluginRemoveButton.IsEnabled = pluginsAvailable && installed is not null;
@@ -64,13 +64,17 @@ public partial class MainWindow
         reviewedManagement = PluginManagement.HasReviewedManagement(probe.Output);
         try
         {
-            PluginCatalog.ItemsSource = PluginManagement.Entries(
+            var catalog = PluginManagement.Entries(
                 (await ConfigCommand(PluginManagement.Search(PluginQuery.Text))).Json(), false);
-            InstalledPlugins.ItemsSource = PluginManagement.Entries(
+            var installed = PluginManagement.Entries(
                 (await ConfigCommand(PluginManagement.List())).Json(), true);
+            var installedIds = installed.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+            InstalledPlugins.ItemsSource = installed;
+            PluginCatalog.ItemsSource = catalog.Select(row => row with
+                { InstalledInCurrentConfig = installedIds.Contains(row.Id) }).ToArray();
             pluginListLoaded = true;
             PluginState.Text = reviewedManagement
-                ? "官方预设与磁盘配置已读取。已启用仅表示配置状态，运行仍未检查；Android UNIX 环境不适用于 Windows。"
+                ? "官方预设与磁盘配置已读取。已启用仅表示配置状态，运行仍未检查。编辑设置前先禁用插件；Android UNIX 环境不适用于 Windows。"
                 : "当前 CLI 尚不支持原子审阅与设置接口。可以查看、禁用或删除；安装、启用、更新及配置编辑需要新版 CLI。";
         }
         catch

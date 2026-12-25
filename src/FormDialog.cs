@@ -61,7 +61,7 @@ internal sealed class FormDialog : Window
             {
                 CornerRadius = new CornerRadius(10),
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(14, 11),
+                Padding = new Thickness(14, 11, 14, 11),
                 Margin = new Thickness(0, 0, 0, 14),
             };
             detailCard.SetResourceReference(Border.BackgroundProperty, "Surface");

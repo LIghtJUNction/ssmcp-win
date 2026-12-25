@@ -6,11 +6,20 @@ using System.Text.RegularExpressions;
 namespace Ssmcp.Windows;
 
 internal sealed record PluginEntry(string Id, string Name, string Version, string Description, bool? Enabled, string? Path,
-    bool? InstalledInCurrentConfig = null)
+    bool? InstalledInCurrentConfig = null, string? RegistryVersion = null)
 {
-    public string Status => Enabled switch { true => "配置已启用 · 运行未知", false => "配置已禁用", null => "官方预设" };
-    public string CatalogPresence => InstalledInCurrentConfig switch { true => "已安装", false => "尚未安装", null => "安装未知" };
-    public string Details => $"{Name} ({Id}) · {Version}\n{Description}\n来源：{Path ?? "官方预设目录"}";
+    public bool HasUpdate => Enabled is not null && !string.IsNullOrEmpty(RegistryVersion)
+        && !string.Equals(RegistryVersion, Version, StringComparison.Ordinal);
+    public string UpdateBadge => HasUpdate ? $"可更新 → {RegistryVersion}" : "";
+    public string VersionDisplay => HasUpdate ? $"{Version} → {RegistryVersion}" : Version;
+    public string ToggleLabel => Enabled == true ? "禁用" : "启用";
+    public bool CanInstall => InstalledInCurrentConfig == false;
+    public bool IsDesktopCommander => string.Equals(Id, "desktop-commander", StringComparison.Ordinal);
+    public string Status => Enabled switch { true => "已启用 · 运行未知", false => "已禁用", null => "官方预设" };
+    public string CatalogPresence => InstalledInCurrentConfig switch { true => "已安装", false => "未安装", null => "未知" };
+    public string Details => HasUpdate
+        ? $"{Name} ({Id}) · 当前 {Version}（预设 {RegistryVersion} 可更新）\n{Description}\n来源：{Path ?? "官方预设目录"}"
+        : $"{Name} ({Id}) · {Version}\n{Description}\n来源：{Path ?? "官方预设目录"}";
 }
 
 internal sealed record PluginManifest(string Id, string Name, string Version, string Description, string Homepage,

@@ -19,6 +19,12 @@ public partial class App : Application
         ("Danger", 0xFFFF9C95, 0xFFAB302C), ("Waiting", 0xFFFFB469, 0xFF974718),
         ("OnAccent", 0xFF0D0D11, 0xFFFFFFFF), ("HoverWash", 0x16FFFFFF, 0x10002673),
         ("PressedWash", 0x28FFFFFF, 0x18002673),
+        ("SurfaceElevated", 0xFF1E1E24, 0xFFFFFFFF),
+        ("AccentSoft", 0x22A3BFFF, 0x1C1952CD),
+        ("DangerSoft", 0x22FF9C95, 0x1AAB302C),
+        ("WaitingSoft", 0x22FFB469, 0x1E974718),
+        ("Success", 0xFF6EE7B7, 0xFF0F7B4C),
+        ("SuccessSoft", 0x226EE7B7, 0x1C0F7B4C),
     ];
 
     private (bool Light, bool Contrast)? appearance;
@@ -74,7 +80,7 @@ public partial class App : Application
             {
                 resources[key] = key switch
                 {
-                    "Canvas" or "Rail" or "Surface" or "Tint" => SystemColors.WindowBrush,
+                    "Canvas" or "Rail" or "Surface" or "SurfaceElevated" or "Tint" or "AccentSoft" or "DangerSoft" or "WaitingSoft" or "SuccessSoft" => SystemColors.WindowBrush,
                     "HoverWash" or "PressedWash" => Brushes.Transparent,
                     "Accent" => SystemColors.HighlightBrush,
                     "OnAccent" => SystemColors.HighlightTextBrush,

@@ -98,6 +98,21 @@ public partial class MainWindow : Window
         if (page == "Plugins") await Perform(RefreshPluginView);
     }
 
+    private async void TopNavClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: string page }) return;
+        ShowPage(page);
+        if (page == "Plugins") await Perform(RefreshPluginView);
+    }
+
+    private void OpenConfigFromPlugins(object sender, RoutedEventArgs e) => ShowPage("Config");
+
+    private async void OpenPluginsFromConfig(object sender, RoutedEventArgs e)
+    {
+        ShowPage("Plugins");
+        await Perform(RefreshPluginView);
+    }
+
     private void ShowPage(string selected)
     {
         foreach (var name in PageNames)
@@ -105,6 +120,11 @@ public partial class MainWindow : Window
         SetMenu(false);
         foreach (var item in MenuButton.ContextMenu.Items.OfType<MenuItem>())
             item.IsChecked = Equals(item.Tag, selected);
+        if (TopNavBar is not null)
+        {
+            foreach (var tab in TopNavBar.Children.OfType<RadioButton>())
+                tab.IsChecked = Equals(tab.Tag, selected);
+        }
         RefreshButton.Visibility = selected == "Connect" ? Visibility.Collapsed : Visibility.Visible;
         if (selected != "Connect") LaunchMenu.IsOpen = false;
         if (selected == "Resources") LoadShellPreferences();
@@ -278,9 +298,35 @@ public partial class MainWindow : Window
         if (SaveButton is null || ConfigState is null)
             return;
         SaveButton.IsEnabled = editorReady && (Unsaved || originalToml is null);
-        ConfigState.Text = !editorReady ? "尚未读取配置"
-            : Unsaved ? "有未保存的修改"
-            : originalToml is null ? "主文件尚未创建，可直接编辑并保存" : "已读取主文件";
+        if (RevertConfigButton is not null)
+            RevertConfigButton.IsEnabled = editorReady && Unsaved;
+        ConfigState.Text = !editorReady ? "尚未读取"
+            : Unsaved ? "有未保存修改"
+            : originalToml is null ? "新配置（未创建）" : "已同步";
+        if (ConfigBadge is not null)
+        {
+            var (bgKey, fgKey) = !editorReady ? ("AccentSoft", "Accent")
+                : Unsaved ? ("WaitingSoft", "Waiting")
+                : ("SuccessSoft", "Success");
+            ConfigBadge.Background = (System.Windows.Media.Brush)FindResource(bgKey);
+            ConfigBadge.BorderBrush = (System.Windows.Media.Brush)FindResource(fgKey);
+            ConfigState.Foreground = (System.Windows.Media.Brush)FindResource(fgKey);
+        }
+        if (ConfigStats is not null)
+        {
+            var text = TomlEditor.Text ?? "";
+            var lines = text.Length == 0 ? 0 : text.Split('
+').Length;
+            ConfigStats.Text = editorReady ? $"{lines} 行 · {text.Length} 字符" : "";
+        }
+    }
+
+    private void RevertConfig(object sender, RoutedEventArgs e)
+    {
+        if (!editorReady || !Unsaved) return;
+        TomlEditor.Text = editorBaseline;
+        EditorChanged(this, null);
+        Notify("已撤销未保存的配置修改。");
     }
 
     private async void Refresh(object sender, RoutedEventArgs e)

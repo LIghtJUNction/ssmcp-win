@@ -475,7 +475,7 @@ internal static class Program
             var target = Path.Combine(fixture, ".ssmcp", NewConfig);
             Check(!Directory.Exists(Path.GetDirectoryName(target)!), "Startup must not create the missing config directory");
             Check(Get<Border>(window, "Notice").Visibility == Visibility.Collapsed &&
-                  Get<TextBlock>(window, "ConfigState").Text.Contains("主文件尚未创建"),
+                  Get<TextBlock>(window, "ConfigState").Text.Contains("新配置（未创建）"),
                 "Missing default config must open in the normal empty state");
             var reselect = typeof(MainWindow).GetMethod("SelectConfig", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var task = (Task)reselect.Invoke(window, [Path.GetFullPath(target)])!;
@@ -495,7 +495,7 @@ internal static class Program
                 "Check disk config must stay implicit and must not create directories");
             Get<TextBox>(window, "TomlEditor").Text = "publisher_name = \"fixture\"";
             Click(Get<Button>(window, "SaveButton"));
-            WaitFor(() => File.Exists(target) && Get<TextBlock>(window, "ConfigState").Text == "已读取主文件");
+            WaitFor(() => File.Exists(target) && Get<TextBlock>(window, "ConfigState").Text == "已同步");
             Check(File.ReadAllText(target) == "publisher_name = \"fixture\"", "Explicit save creates the parent and TOML");
         }
         finally { CloseFixtureWindow(window); }

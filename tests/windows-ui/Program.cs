@@ -607,7 +607,7 @@ internal static class Program
             Check(Get<TextBlock>(window, "CatalogPluginDetails").Text.Contains("Synthetic") &&
                 Get<TextBlock>(window, "CatalogPluginDetails").Text.Contains("官方预设目录"), "Catalog details reflect actual metadata");
             string Presence(object row) => (string)row.GetType().GetProperty("CatalogPresence")!.GetValue(row)!;
-            Check(Presence(Get<DataGrid>(window, "PluginCatalog").Items[0]) == "尚未安装", "Catalog marker derives from current config");
+            Check(Presence(Get<DataGrid>(window, "PluginCatalog").Items[0]) == "未安装", "Catalog marker derives from current config");
 
             void Decide(string title, string button, bool cancel, string trigger)
             {

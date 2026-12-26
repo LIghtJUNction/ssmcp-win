@@ -3,6 +3,8 @@ namespace Ssmcp.Windows;
 // A single snapshot is shared by validation, publish and any trust-confirmed restart.
 internal sealed class LaunchConfig
 {
+    internal const string DefaultPublisherName = "${HOSTNAME}";
+
     public string? File { get; }
     public string? Input { get; }
     public string[] Flags { get; }
@@ -12,6 +14,35 @@ internal sealed class LaunchConfig
 
     internal static string[] Lines(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    internal static bool IsPublisherKey(string key) =>
+        key.TrimStart('/') is "prefix" or "publisher_name";
+
+    internal static bool HasPublisherOverride(string text)
+    {
+        foreach (var line in Lines(text))
+        {
+            int equal = line.IndexOf('=');
+            if (equal > 0 && IsPublisherKey(line[..equal].Trim()))
+                return true;
+        }
+        return false;
+    }
+
+    internal static bool HasTopLevelPublisher(string? toml)
+    {
+        if (string.IsNullOrEmpty(toml)) return false;
+        foreach (var raw in toml.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (line.StartsWith('[')) break;
+            int equal = line.IndexOf('=');
+            if (equal > 0 && IsPublisherKey(line[..equal].Trim()))
+                return true;
+        }
+        return false;
+    }
 
     internal static LaunchConfig Create(string? file, string? input, string text)
     {
@@ -28,6 +59,11 @@ internal sealed class LaunchConfig
         }
         return new(input is null ? file : "-", input, flags.ToArray());
     }
+
+    internal LaunchConfig WithDefaultPublisher(string? activeToml, string overridesText) =>
+        HasTopLevelPublisher(activeToml) || HasPublisherOverride(overridesText)
+            ? this
+            : new(File, Input, ["--set", $"prefix={DefaultPublisherName}", .. Flags]);
 
     internal static bool HasOwnSource(string[] args)
     {

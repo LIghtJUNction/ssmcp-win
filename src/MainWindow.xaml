@@ -252,7 +252,7 @@
                                 </WrapPanel>
                                 <TextBox x:Name="LaunchToml" Style="{StaticResource Mono}" Background="{DynamicResource Rail}" BorderThickness="2,0,0,0" Visibility="Collapsed" AcceptsTab="True"
                                          Height="116" Margin="0,0,0,8" AutomationProperties.Name="独立 TOML" TextChanged="OptionsChanged" IsUndoEnabled="False"/>
-                                <TextBlock Text="默认设备名由 CLI 决定。每行可覆盖一项，例如 /publisher_name=my-desktop" TextWrapping="Wrap" Style="{StaticResource Secondary}" Margin="0,2,0,7"/>
+                                <TextBlock Text="默认设备名动态使用本机主机名（${HOSTNAME}）。每行可覆盖一项，例如 prefix=my-desktop" TextWrapping="Wrap" Style="{StaticResource Secondary}" Margin="0,2,0,7"/>
                                 <TextBox x:Name="Overrides" Style="{StaticResource Mono}" Background="{DynamicResource Rail}" BorderThickness="2,0,0,0" Height="66" TextChanged="OptionsChanged"
                                          AutomationProperties.Name="启动参数覆盖" IsUndoEnabled="False"/>
                                 <DockPanel Margin="0,9,0,0">

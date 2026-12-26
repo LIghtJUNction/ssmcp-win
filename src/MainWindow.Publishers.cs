@@ -81,7 +81,9 @@ public partial class MainWindow
     {
         if (UseInput.IsChecked != true && config is null)
             throw new InvalidOperationException("请先选择配置文件，或填写独立 TOML。");
-        return LaunchConfig.Create(SelectedFile, UseInput.IsChecked == true ? LaunchToml.Text : null, Overrides.Text);
+        var input = UseInput.IsChecked == true ? LaunchToml.Text : null;
+        return LaunchConfig.Create(SelectedFile, input, Overrides.Text)
+            .WithDefaultPublisher(input ?? originalToml, Overrides.Text);
     }
 
     private async void CheckLaunch(object sender, RoutedEventArgs e)

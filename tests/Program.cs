@@ -19,6 +19,22 @@ Check(LaunchConfig.HasOwnSource(["--config-toml", toml, "--check-config"]), "Inl
 Check(!LaunchConfig.HasOwnSource(["shell", "exec", "--config-toml"]), "Shell operand isn't a global option");
 Check(!LaunchConfig.HasOwnSource(["--set", "name=light", "--check-config"]), "Keep active file with overrides");
 
+Check(LaunchConfig.DefaultPublisherName == "${HOSTNAME}", "Default publisher name must be dynamic hostname marker");
+var defaulted = LaunchConfig.Create("my settings.toml", null, "").WithDefaultPublisher(null, "");
+Check(defaulted.Flags.SequenceEqual(["--set", "prefix=${HOSTNAME}"]), "Empty profile uses dynamic hostname prefix");
+var keepTomlPrefix = LaunchConfig.Create("my settings.toml", null, "")
+    .WithDefaultPublisher("prefix = \"workstation\"\n[mounts]\n", "");
+Check(keepTomlPrefix.Flags.Length == 0, "Explicit top-level prefix in TOML must not be overridden");
+var keepLegacyName = LaunchConfig.Create("my settings.toml", null, "")
+    .WithDefaultPublisher("publisher_name = \"desk\"\n", "");
+Check(keepLegacyName.Flags.Length == 0, "Explicit top-level publisher_name in TOML must not be overridden");
+var sectionOnly = LaunchConfig.Create("my settings.toml", null, "")
+    .WithDefaultPublisher("[hosts.\"a@b\"]\nprefix = \"host-a\"\n", "");
+Check(sectionOnly.Flags.SequenceEqual(["--set", "prefix=${HOSTNAME}"]), "Section-scoped prefix still defaults top-level to dynamic hostname");
+var keepOverride = LaunchConfig.Create("my settings.toml", null, "/publisher_name=custom")
+    .WithDefaultPublisher(null, "/publisher_name=custom");
+Check(keepOverride.Flags.SequenceEqual(["--set", "/publisher_name=custom"]), "Explicit override must not be replaced by default");
+
 foreach (var invalid in new[] { "broken", "=empty", "foo=" })
 {
     try { LaunchConfig.Create(null, null, invalid); }

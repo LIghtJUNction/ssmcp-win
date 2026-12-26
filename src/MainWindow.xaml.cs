@@ -315,8 +315,7 @@ public partial class MainWindow : Window
         if (ConfigStats is not null)
         {
             var text = TomlEditor.Text ?? "";
-            var lines = text.Length == 0 ? 0 : text.Split('
-').Length;
+            var lines = text.Length == 0 ? 0 : text.Split('\n').Length;
             ConfigStats.Text = editorReady ? $"{lines} 行 · {text.Length} 字符" : "";
         }
     }

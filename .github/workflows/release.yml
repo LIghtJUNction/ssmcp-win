@@ -58,7 +58,7 @@ jobs:
           $cliHead = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $cliHead -ne 'b7441d837d48bb56af61e37c13403af51b38db1f') { throw 'Unexpected CLI source commit' }
           $cliTree = git rev-parse 'HEAD^{tree}'
-          if ($LASTEXITCODE -ne 0 -or $cliTree -ne 'eb171dbdb0acea9d8bdf0dfcc34d246d3af2e44c') { throw 'Unexpected CLI source tree' }
+          if ($LASTEXITCODE -ne 0 -or $cliTree -ne 'b7606169429c31558fe6410d309da203c9769553') { throw 'Unexpected CLI source tree' }
           rustup target add x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location

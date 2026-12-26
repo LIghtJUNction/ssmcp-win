@@ -90,7 +90,7 @@ internal static class Program
             Click(Get<Button>(window, "ConnectButton"));
             Check(!Invocations(fresh).Any(Launch), "Terminal runs only after an explicit publish review");
             Click(Get<Button>(window, "NoticePrimary"));
-            Expect(fresh, ["--windows-shell", "cmd", "--windows-shell", "powershell", Target, "--device-code"]);
+            Expect(fresh, ["--set", "prefix=${HOSTNAME}", "--windows-shell", "cmd", "--windows-shell", "powershell", Target, "--device-code"]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             Page("Resources");
             Get<CheckBox>(window, "PreferCmd").IsChecked = false;
@@ -98,13 +98,13 @@ internal static class Program
             Page("Connect");
             Click(Get<Button>(window, "PublishOnlyButton"));
             Click(Get<Button>(window, "NoticePrimary"));
-            Expect(fresh, ["--windows-shell", "powershell", Target, "--device-code"]);
+            Expect(fresh, ["--set", "prefix=${HOSTNAME}", "--windows-shell", "powershell", Target, "--device-code"]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             Click(Get<Button>(window, "CheckLaunchButton"));
-            Expect(fresh, ["--check-config"]);
+            Expect(fresh, ["--set", "prefix=${HOSTNAME}", "--check-config"]);
 
             Click(Get<Button>(window, "BackgroundButton"));
-            Expect(fresh, ["--background"]);
+            Expect(fresh, ["--set", "prefix=${HOSTNAME}", "--background"]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             Authorize(window, "RelayLoginButton", "登录中继");
             Expect(fresh, ["route", "login", Target, "--browser"]);
@@ -125,7 +125,7 @@ internal static class Program
             File.WriteAllText(Path.Combine(existing, NewConfig), "");
             window = Start(existing);
             Click(Get<Button>(window, "ConnectButton"));
-            Expect(existing, [Target]);
+            Expect(existing, ["--set", "prefix=${HOSTNAME}", Target]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             Check(File.ReadAllText(Path.Combine(existing, NewConfig)) == "", "Preserve the user's explicit config");
             window.Close();
@@ -145,7 +145,7 @@ internal static class Program
             Check(!Invocations(unsupported).Any(args => args.SequenceEqual([Target])),
                 "No silent ordinary publication after unsupported owner relay");
             Click(Get<Button>(window, "NoticePrimary"));
-            Expect(unsupported, [Target]);
+            Expect(unsupported, ["--set", "prefix=${HOSTNAME}", Target]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             window.Close();
 
@@ -156,7 +156,7 @@ internal static class Program
             Check(window.FindName("WindowsShellPanel") is null,
                 "The old CLI also has no settings card on Home.");
             Click(Get<Button>(window, "ConnectButton"));
-            Expect(legacy, [Target]);
+            Expect(legacy, ["--set", "prefix=${HOSTNAME}", Target]);
             WaitFor(() => Get<ListBox>(window, "PublisherGrid").Items.Count == 0);
             window.Close();
             CheckMissingDefaultConfig(root);

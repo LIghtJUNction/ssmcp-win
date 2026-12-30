@@ -182,7 +182,7 @@ internal static class UpdatePromptStore
     private static string StatePath()
         => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SSMCP Desktop",
+            "ssmcp-win",
             "update-prompt.json");
 
     public static UpdatePromptState Load()

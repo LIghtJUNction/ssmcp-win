@@ -7,13 +7,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SSMCP</AssemblyName>
-    <Version>0.2.21</Version>
+    <Version>0.3.0</Version>
     <RootNamespace>Ssmcp.Windows</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>ssmcp.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="ssmcp.ico" />
+    <InternalsVisibleTo Include="UiChecks" />
   </ItemGroup>
   <ItemGroup Condition="'$(SsmcpCli)' != ''">
     <Content Include="$(SsmcpCli)" Link="cli/ssmcp.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />

@@ -338,3 +338,75 @@ if (args.Contains("--real-plugins"))
     }
     finally { temp.Delete(recursive:true); }
 }
+
+// ConfigStore (single source of truth) & AutoStartManager checks
+{
+    var defaultToml = ConfigStore.DefaultWindowsToml(@"C:\Windows");
+    Check(defaultToml.Contains("prefix = \"${HOSTNAME}\""), "Default Windows TOML must set dynamic hostname prefix");
+    Check(defaultToml.Contains("[windows_terminal]") && defaultToml.Contains("powershell = true") && defaultToml.Contains("cmd = true"),
+        "Default Windows TOML must enable powershell and cmd terminals");
+    Check(defaultToml.Contains("\"/powershell\"") && defaultToml.Contains("powershell.exe") &&
+          defaultToml.Contains("\"/cmd\"") && defaultToml.Contains("cmd.exe"),
+        "Default Windows TOML must mount /powershell and /cmd");
+    Check(ConfigStore.ReadTargets(defaultToml).Length == 0, "Fresh default config has no targets");
+    Check(ConfigStore.ReadMountNames(defaultToml).SequenceEqual(["/powershell", "/cmd"]),
+        "Fresh default config mounts must expose /powershell and /cmd");
+
+    var parsed = ConfigStore.ParseAddressInput("alice@ssmcp.lmm.best, bob@api.lmm.best\nALICE@SSMCP.LMM.BEST; charlie@relay.test");
+    Check(parsed.SequenceEqual(["alice@ssmcp.lmm.best", "bob@api.lmm.best", "charlie@relay.test"]),
+        "Multi-address input must split on commas/semicolons/newlines/spaces and deduplicate");
+
+    var withTargets = ConfigStore.WriteTargets(defaultToml, parsed, @"C:\Windows");
+    Check(ConfigStore.ReadTargets(withTargets).SequenceEqual(parsed),
+        "Written targets must round-trip from [background].targets");
+    Check(withTargets.Contains("\"/powershell\"") && withTargets.Contains("\"/cmd\""),
+        "Writing targets must preserve default Windows mounts");
+
+    var cleared = ConfigStore.WriteTargets(withTargets, [], @"C:\Windows");
+    Check(ConfigStore.ReadTargets(cleared).Length == 0 && !cleared.Contains("[background]"),
+        "Clearing all targets must omit empty [background] section for valid TOML");
+    Check(cleared.Contains("\"/powershell\"") && cleared.Contains("\"/cmd\""),
+        "Clearing targets must preserve mounts");
+
+    var hostOnlyToml = """
+        prefix = "/workstation"
+        [hosts."alice@ssmcp.lmm.best"]
+        alias = "main"
+        [hosts."bob@api.lmm.best".mounts]
+        "/docs" = "/tmp"
+        """;
+    Check(ConfigStore.ReadTargets(hostOnlyToml).SequenceEqual(["alice@ssmcp.lmm.best"]),
+        "Fallback host reader must read [hosts.\"<target>\"] without matching sub-tables");
+
+    var tempDir = Directory.CreateTempSubdirectory("ssmcp-config-store-");
+    try
+    {
+        var cfgFile = Path.Combine(tempDir.FullName, "ssmcp", "config.toml");
+        var (firstContent, created) = ConfigStore.EnsureDefaultFile(cfgFile, @"D:\Windows");
+        Check(created && File.Exists(cfgFile), "EnsureDefaultFile must create missing config.toml");
+        Check(firstContent.Contains(@"D:\\Windows\\System32\\cmd.exe"), "Custom SystemRoot must be escaped in TOML");
+        var (secondContent, createdAgain) = ConfigStore.EnsureDefaultFile(cfgFile, @"C:\Windows");
+        Check(!createdAgain && secondContent == firstContent, "Existing config.toml must never be overwritten");
+    }
+    finally { tempDir.Delete(recursive: true); }
+
+    var fakeStore = new InMemoryAutoStartStore();
+    var mgr = new AutoStartManager(fakeStore, @"C:\Users\demo\AppData\Local\SSMCP Desktop\SSMCP.exe");
+    Check(!mgr.IsEnabled(), "AutoStart starts disabled");
+    mgr.SetEnabled(true);
+    Check(mgr.IsEnabled(), "AutoStart must report enabled after SetEnabled(true)");
+    Check(fakeStore.GetValue(AutoStartManager.ValueName) == "\"C:\\Users\\demo\\AppData\\Local\\SSMCP Desktop\\SSMCP.exe\" --autostart",
+        "AutoStart command must quote executable path and include --autostart");
+    mgr.SetEnabled(false);
+    Check(!mgr.IsEnabled() && fakeStore.GetValue(AutoStartManager.ValueName) is null,
+        "AutoStart must remove registry value when disabled");
+    Console.WriteLine("ConfigStore and AutoStartManager checks passed.");
+}
+
+file sealed class InMemoryAutoStartStore : IAutoStartStore
+{
+    private readonly Dictionary<string, string> values = new(StringComparer.OrdinalIgnoreCase);
+    public string? GetValue(string name) => values.TryGetValue(name, out var v) ? v : null;
+    public void SetValue(string name, string value) => values[name] = value;
+    public void DeleteValue(string name) => values.Remove(name);
+}

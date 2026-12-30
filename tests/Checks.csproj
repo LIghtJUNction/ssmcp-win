@@ -15,5 +15,7 @@
     <Compile Include="../src/WindowsShellPublication.cs" Link="WindowsShellPublication.cs"/>
     <Compile Include="../src/RouteHistory.cs" Link="RouteHistory.cs"/>
     <Compile Include="../src/ReleaseUpdates.cs" Link="ReleaseUpdates.cs"/>
+    <Compile Include="../src/ConfigStore.cs" Link="ConfigStore.cs"/>
+    <Compile Include="../src/AutoStartManager.cs" Link="AutoStartManager.cs"/>
   </ItemGroup>
 </Project>

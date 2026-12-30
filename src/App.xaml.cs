@@ -9,6 +9,8 @@ namespace Ssmcp.Windows;
 
 public partial class App : Application
 {
+    internal static bool AutoStartMode { get; private set; }
+
     // Android v0.2.9 AppTheme.fixed(Classic Blue), with Windows text/focus and status roles.
     private static readonly (string Key, uint Dark, uint Light)[] AndroidPalette =
     [
@@ -31,6 +33,8 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        AutoStartMode = e.Args.Any(arg =>
+            string.Equals(arg, AutoStartManager.AutoStartFlag, StringComparison.OrdinalIgnoreCase));
         RefreshAppearance();
         SystemEvents.UserPreferenceChanged += AppearanceChanged;
         base.OnStartup(e);
@@ -68,8 +72,6 @@ public partial class App : Application
             return;
         appearance = current;
         ApplyAndroidAppearance(Resources, current.Light, current.Contrast);
-        foreach (var window in Windows.OfType<MainWindow>())
-            window.InvalidateTimelineAppearance();
     }
 
     internal static void ApplyAndroidAppearance(ResourceDictionary resources, bool light, bool highContrast)

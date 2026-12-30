@@ -1,29 +1,28 @@
 <Window x:Class="Ssmcp.Windows.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:Ssmcp.Windows"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="SSMCP" Icon="ssmcp.ico" Width="1060" Height="700" MinWidth="860" MinHeight="600"
-        Style="{StaticResource {x:Type Window}}" UseLayoutRounding="True" Loaded="OnLoaded" Closing="OnClosing" KeyDown="WindowKey">
+        Title="SSMCP" Icon="ssmcp.ico" Width="640" Height="620" MinWidth="520" MinHeight="480"
+        Style="{StaticResource {x:Type Window}}" UseLayoutRounding="True" Loaded="OnLoaded" Closing="OnClosing">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="51" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+        <shell:WindowChrome CaptionHeight="48" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
-    <Grid x:Name="Root" SizeChanged="FitStage" Margin="34,0,19,0">
+    <Grid x:Name="Root" Margin="24,0,16,0">
         <Grid.RowDefinitions>
-            <RowDefinition Height="66"/>
+            <RowDefinition Height="56"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Grid x:Name="WindowHeader" Margin="0,0,1,0">
+
+        <Grid x:Name="WindowHeader">
             <Grid.Resources>
                 <Style x:Key="HeaderIcon" TargetType="Button" BasedOn="{StaticResource Quiet}">
-                    <Setter Property="Width" Value="35"/>
-                    <Setter Property="Height" Value="35"/>
+                    <Setter Property="Width" Value="34"/>
+                    <Setter Property="Height" Value="34"/>
                     <Setter Property="Padding" Value="7"/>
                     <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
                 </Style>
                 <Style x:Key="CaptionIcon" TargetType="Button" BasedOn="{StaticResource HeaderIcon}">
-                    <Setter Property="Width" Value="38"/>
+                    <Setter Property="Width" Value="36"/>
                 </Style>
             </Grid.Resources>
             <Grid.ColumnDefinitions>
@@ -32,59 +31,29 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Button x:Name="MenuButton" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="ToggleMenu" ToolTip="菜单" AutomationProperties.Name="打开导航菜单"
-                    Style="{StaticResource BrandMenuButton}" VerticalAlignment="Center" HorizontalAlignment="Left"
-                    Padding="8,9" Margin="-8,0,0,0">
-                <Button.ContextMenu>
-                    <ContextMenu Style="{StaticResource BrandMenu}" Placement="Custom" StaysOpen="False">
-                        <MenuItem x:Name="ConnectNav" Tag="Connect" Header="发布" IsCheckable="True" IsChecked="True" Click="Navigate"/>
-                        <MenuItem x:Name="ResourcesNav" Tag="Resources" Header="资源" IsCheckable="True" Click="Navigate"/>
-                        <MenuItem x:Name="PluginsNav" Tag="Plugins" Header="插件" IsCheckable="True" Click="Navigate"/>
-                        <MenuItem x:Name="AccountsNav" Tag="Accounts" Header="账号与信任" IsCheckable="True" Click="Navigate"/>
-                        <MenuItem x:Name="ConfigNav" Tag="Config" Header="配置" IsCheckable="True" Click="Navigate"/>
-                        <MenuItem x:Name="ConsoleNav" Tag="Console" Header="命令行" IsCheckable="True" Click="Navigate"/>
-                    </ContextMenu>
-                </Button.ContextMenu>
-                <StackPanel Orientation="Horizontal">
-                    <Path x:Name="MenuGlyph" Style="{StaticResource Glyph}" Margin="0,0,11,0" Data="M2 7 H18 M2 13 H14"/>
-                    <Path x:Name="ToolbarBrandMark" Data="{StaticResource AndroidMark}" Fill="{DynamicResource Text}"
-                          Stretch="Uniform" Width="23" Height="23" Margin="0,0,8,0" IsHitTestVisible="False"/>
-                    <TextBlock Text="SSMCP" FontWeight="SemiBold" FontSize="17" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Button>
-            <StackPanel x:Name="TopNavBar" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center"
-                        VerticalAlignment="Center" Margin="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                <RadioButton x:Name="ConnectTab" Tag="Connect" Content="发布" GroupName="TopNav" IsChecked="True" Style="{StaticResource TopNavTab}" Click="TopNavClicked"/>
-                <RadioButton x:Name="ResourcesTab" Tag="Resources" Content="资源" GroupName="TopNav" Style="{StaticResource TopNavTab}" Click="TopNavClicked"/>
-                <RadioButton x:Name="PluginsTab" Tag="Plugins" Content="插件" GroupName="TopNav" Style="{StaticResource TopNavTab}" Click="TopNavClicked"/>
-                <RadioButton x:Name="AccountsTab" Tag="Accounts" Content="账号" GroupName="TopNav" Style="{StaticResource TopNavTab}" Click="TopNavClicked"/>
-                <RadioButton x:Name="ConfigTab" Tag="Config" Content="配置" GroupName="TopNav" Style="{StaticResource TopNavTab}" Click="TopNavClicked"/>
-                <RadioButton x:Name="ConsoleTab" Tag="Console" Content="命令行" GroupName="TopNav" Style="{StaticResource TopNavTab}" Click="TopNavClicked"/>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path x:Name="ToolbarBrandMark" Data="{StaticResource AndroidMark}" Fill="{DynamicResource Text}"
+                      Stretch="Uniform" Width="21" Height="21" Margin="0,0,9,0" IsHitTestVisible="False"/>
+                <TextBlock Text="SSMCP" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource Text}" VerticalAlignment="Center"/>
+                <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1"
+                        CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="CliVersion" Text="—" FontFamily="{StaticResource CodeFont}" FontSize="11.5"
+                               Foreground="{DynamicResource Muted}"/>
+                </Border>
             </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,5,0">
-                <Button x:Name="UpdatesButton" ToolTip="检查 SSMCP 客户端更新" AutomationProperties.Name="检查更新"
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                <Button x:Name="OpenConfigButton" Content="config.toml" FontFamily="{StaticResource CodeFont}" FontSize="12"
+                        Style="{StaticResource Quiet}" shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        ToolTip="打开配置文件" AutomationProperties.Name="打开配置文件" Click="OpenConfigFile" Padding="9,5"/>
+                <Button x:Name="UpdatesButton" ToolTip="检查更新" AutomationProperties.Name="检查更新"
                         Style="{StaticResource HeaderIcon}" Click="CheckForUpdates">
                     <Path Style="{StaticResource Glyph}" Margin="0" Data="M10 3 V12 M6.5 8.5 L10 12 13.5 8.5 M4 13 V16 H16 V13"/>
                 </Button>
-                <Button x:Name="RelayLoginButton" ToolTip="登录中继：访问已授权的资源" AutomationProperties.Name="登录中继"
-                        Style="{StaticResource HeaderIcon}" Click="AuthorizeRelay">
-                    <Path Style="{StaticResource Glyph}" Margin="0" Data="M12 4 H17 V16 H12 M3 10 H13 M9.5 6.5 L13 10 9.5 13.5"/>
-                </Button>
-                <Button x:Name="LoginButton" ToolTip="发布授权：保存授权但不发布" AutomationProperties.Name="发布授权"
-                        Style="{StaticResource HeaderIcon}" Click="AuthorizeCurrent">
-                    <Path Style="{StaticResource Glyph}" Margin="0" Data="M11 8 A4 4 0 1 0 3 8 A4 4 0 0 0 10 10.6 L17 17 M13 13 L15 11 M15 15 L17 13"/>
-                </Button>
-                <Button x:Name="CancelLoginButton" ToolTip="取消登录" AutomationProperties.Name="取消登录"
-                        Style="{StaticResource HeaderIcon}" Visibility="Collapsed" Click="CancelLogin">
-                    <Path Style="{StaticResource Glyph}" Margin="0" Data="M5 5 L15 15 M15 5 L5 15"/>
-                </Button>
-                <Button x:Name="RefreshButton" Visibility="Collapsed" Click="Refresh" ToolTip="刷新配置和账号"
-                        Style="{StaticResource HeaderIcon}" AutomationProperties.Name="刷新">
-                    <Path Style="{StaticResource Glyph}" Margin="0" Data="M16 8 A6.5 6.5 0 1 0 16 12 M12 8 H16 V4"/>
-                </Button>
             </StackPanel>
-            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
-                        Margin="2,0,0,0">
+
+            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="MinimizeCaptionButton" ToolTip="最小化" AutomationProperties.Name="最小化"
                         Style="{StaticResource CaptionIcon}" Click="MinimizeCaption">
                     <Path Style="{StaticResource Glyph}" Margin="0" Data="M5 10 H15"/>
@@ -107,675 +76,186 @@
                 </Button>
             </StackPanel>
         </Grid>
-        <Grid Grid.Row="1" Width="{Binding ActualWidth, ElementName=Root}" MaxWidth="1260">
-            <ScrollViewer x:Name="PageScroll" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Margin="0,8,15,6">
-                    <Border x:Name="Notice" Visibility="Collapsed" Padding="14,10" Margin="0,0,0,14"
-                            Background="{DynamicResource SurfaceElevated}" BorderBrush="{DynamicResource Accent}"
-                            BorderThickness="1" CornerRadius="12">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="×" ToolTip="关闭提示" Click="DismissNotice" Style="{StaticResource Quiet}" Margin="10,0,0,0"/>
-                            <Border x:Name="NoticeBadge" DockPanel.Dock="Left" Style="{StaticResource StatusBadge}" Margin="0,1,10,0" VerticalAlignment="Top">
-                                <TextBlock x:Name="NoticeBadgeText" Text="提示" Style="{StaticResource StatusBadgeText}"/>
-                            </Border>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="13.5"/>
-                                <WrapPanel x:Name="NoticeActions" Visibility="Collapsed" Margin="0,9,0,0">
-                                    <Button x:Name="NoticePrimary" Style="{StaticResource Primary}" Click="ClickNoticePrimary"/>
-                                    <Button x:Name="NoticeSecondary" Style="{StaticResource Action}" Click="ClickNoticeSecondary"/>
-                                </WrapPanel>
+
+        <ScrollViewer x:Name="PageScroll" Grid.Row="1" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel MaxWidth="560" Margin="0,12,8,20">
+                <Border x:Name="Notice" Visibility="Collapsed" Padding="13,10" Margin="0,0,0,14"
+                        Background="{DynamicResource SurfaceElevated}" BorderBrush="{DynamicResource Accent}"
+                        BorderThickness="1" CornerRadius="10">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="×" ToolTip="关闭提示" Click="DismissNotice" Style="{StaticResource Quiet}" Margin="8,0,0,0" Padding="6,2"/>
+                        <Border x:Name="NoticeBadge" DockPanel.Dock="Left" Style="{StaticResource StatusBadge}" Margin="0,1,10,0" VerticalAlignment="Top">
+                            <TextBlock x:Name="NoticeBadgeText" Text="状态" Style="{StaticResource StatusBadgeText}"/>
+                        </Border>
+                        <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
+
+                <Border x:Name="AuthorizationBanner" Visibility="Collapsed" Style="{StaticResource Panel}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock x:Name="AuthorizationTitle" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock x:Name="AuthorizationDetail" Margin="0,6,0,10" TextWrapping="Wrap" FontFamily="{StaticResource CodeFont}" FontSize="12.5"/>
+                        <WrapPanel>
+                            <Button x:Name="ReviewTrustButton" Content="核对 TLS 指纹…" Style="{StaticResource Primary}" Click="ReviewTrust" Visibility="Collapsed"/>
+                            <Button x:Name="CopyLinkButton" Content="复制授权链接" Style="{StaticResource Primary}" Click="CopyLink" Visibility="Collapsed"/>
+                            <Button x:Name="CopyCodeButton" Content="复制设备码" Style="{StaticResource Action}" Click="CopyCode" Visibility="Collapsed"/>
+                            <Button x:Name="OpenDeviceButton" Content="打开授权页" Style="{StaticResource Action}" Click="OpenDevice" Visibility="Collapsed"/>
+                            <Button Content="取消" Style="{StaticResource Quiet}" Click="CancelAuthorization"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Card 1: Connection Addresses (Single Source of Truth: config.toml) -->
+                <Border x:Name="TargetsPanel" Style="{StaticResource Panel}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <Button x:Name="ReloadConfigButton" DockPanel.Dock="Right" Content="重载" Style="{StaticResource Quiet}"
+                                    FontSize="12.5" Padding="8,4" ToolTip="从磁盘重新读取 config.toml" Click="ReloadConfig"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="连接地址" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TargetCountText" Text="" FontFamily="{StaticResource CodeFont}" FontSize="12"
+                                           Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,1,0,0"/>
                             </StackPanel>
                         </DockPanel>
-                    </Border>
 
-                    <Border x:Name="AuthorizationBanner" MaxWidth="744" Visibility="Collapsed" Style="{StaticResource Panel}" Margin="0,0,0,16">
-                        <StackPanel>
-                            <TextBlock x:Name="AuthorizationTitle" Style="{StaticResource SectionTitle}"/>
-                            <TextBlock x:Name="AuthorizationDetail" Margin="0,6,0,10" TextWrapping="Wrap"/>
-                            <WrapPanel>
-                                <Button x:Name="ReviewTrustButton" Content="核对 TLS 指纹…" Style="{StaticResource Primary}" Click="ReviewTrust"/>
-                                <Button x:Name="CopyLinkButton" Content="复制完整授权链接" Style="{StaticResource Primary}" Click="CopyLink"/>
-                                <Button x:Name="CopyCodeButton" Content="复制设备码" Style="{StaticResource Action}" Click="CopyCode"/>
-                                <Button x:Name="OpenDeviceButton" Content="打开授权页面" Style="{StaticResource Action}" Click="OpenDevice"/>
-                                <Button Content="取消当前授权" Style="{StaticResource Action}" Click="CancelAuthorization"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-                    <StackPanel x:Name="ConnectPage" MaxWidth="744">
-                        <StackPanel x:Name="Launcher" MaxWidth="536">
-                            <Path x:Name="Mark" Data="{StaticResource AndroidMark}" Fill="{DynamicResource Text}" Stretch="Uniform"
-                                  Width="82" Height="82" Margin="0,0,0,24" IsHitTestVisible="False"/>
-                            <Border x:Name="Address" CornerRadius="18" Height="64" Padding="12,0,9,0"
-                                    Background="{DynamicResource Surface}" BorderThickness="1">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>
-                                        <Style.Triggers>
-                                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                                <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <ComboBox x:Name="Target" IsEditable="True" IsTextSearchEnabled="False" FontSize="19"
-                                              FontFamily="{StaticResource CodeFont}" Background="Transparent" BorderThickness="0"
-                                              AutomationProperties.Name="发布目标" ToolTip="输入 user@host 或选择别名" KeyDown="TargetKey"/>
-                                    <TextBlock Text="user@host" IsHitTestVisible="False" FontSize="{Binding FontSize, ElementName=Target}"
-                                               FontFamily="{StaticResource CodeFont}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="13,0,38,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Text, ElementName=Target}" Value="">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                    <Button x:Name="ToolsButton" Grid.Column="1" Style="{StaticResource Circle}" Click="ToggleTools"
-                                            ToolTip="授权方式、临时配置和后台发布" AutomationProperties.Name="发布选项">
-                                        <Path Style="{StaticResource Glyph}" Margin="0"
-                                              Data="M2 6 H5 M10 6 H18 M2 14 H10 M15 14 H18 M5 6 A2.5 2.5 0 1 0 10 6 A2.5 2.5 0 1 0 5 6 M10 14 A2.5 2.5 0 1 0 15 14 A2.5 2.5 0 1 0 10 14"/>
-                                    </Button>
-                                    <Button x:Name="ConnectButton" Grid.Column="2" Style="{StaticResource Circle}" Width="44" Height="44"
-                                            Margin="8,0,0,0" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
-                                            Click="StartPublisher" AutomationProperties.Name="开始发布" ToolTip="开始发布">
-                                        <Path Style="{StaticResource Glyph}" StrokeThickness="1.8" Margin="0" Data="M3 10 H17 M11 4 L17 10 11 16"/>
-                                    </Button>
-                                </Grid>
-                            </Border>
-                            <Grid Margin="0,12,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Style="{StaticResource RoleCard}">
-                                    <StackPanel>
-                                        <TextBlock Text="仅作为被控" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource Text}"/>
-                                        <TextBlock Text="发布本机已配置的资源，不访问其他设备。" Margin="0,6,0,12"
-                                                   Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-                                        <Button x:Name="PublishOnlyButton" Content="开始发布" Style="{StaticResource RoleAction}" Click="PublishOnly"
-                                                HorizontalAlignment="Left" AutomationProperties.HelpText="开始前确认发布范围"/>
-                                    </StackPanel>
-                                </Border>
-                                <Border Grid.Column="2" Style="{StaticResource RoleCard}">
-                                    <StackPanel>
-                                        <TextBlock Text="中继访问" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource Text}"/>
-                                        <TextBlock Text="访问中继上已授权的资源，不自动发布本机。" Margin="0,6,0,12"
-                                                   Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-                                        <Button Content="登录中继" Style="{StaticResource RoleAction}"
-                                                Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}"
-                                                Click="AuthorizeRelay" HorizontalAlignment="Left" AutomationProperties.HelpText="授权访问中继上已允许的资源"/>
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
-                            <Popup x:Name="LaunchMenu" Placement="Top" PlacementTarget="{Binding ElementName=ToolsButton}"
-                                   VerticalOffset="-6" AllowsTransparency="True" StaysOpen="False"
-                                   Opened="LaunchMenuOpened" Closed="LaunchMenuClosed">
-                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}"
-                                        BorderThickness="1" CornerRadius="10" Padding="7"
-                                        PreviewKeyDown="LaunchMenuKey">
-                                    <StackPanel Orientation="Horizontal" KeyboardNavigation.TabNavigation="Cycle">
-                                    <ComboBox x:Name="LoginMode" SelectionChanged="OptionsChanged" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="Transparent" Margin="0,0,4,0" FontSize="13"
-                                              Foreground="{DynamicResource Muted}" Width="132" SelectedIndex="0" VerticalContentAlignment="Center" AutomationProperties.Name="授权方式">
-                                        <ComboBoxItem Content="自动授权"/>
-                                        <ComboBoxItem Content="设备码"/>
-                                        <ComboBoxItem Content="手机确认"/>
-                                        <ComboBoxItem Content="浏览器"/>
-                                    </ComboBox>
-                                    <Button x:Name="OptionsToggle" Click="ToggleOptions" Style="{StaticResource Quiet}" AutomationProperties.Name="临时配置">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="临时配置" VerticalAlignment="Center"/>
-                                            <Path x:Name="Chevron" Style="{StaticResource Glyph}" Margin="4,0,0,0" Data="M7 5 L12 10 7 15"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button x:Name="BackgroundButton" Content="后台发布" ToolTip="运行后台配置" Style="{StaticResource Quiet}" Click="StartBackground"/>
-                                    </StackPanel>
-                                </Border>
-                            </Popup>
-                            <DockPanel Margin="10,6,10,0" Visibility="{Binding Visibility, ElementName=ResetButton}">
-                                <Button DockPanel.Dock="Right" x:Name="ResetButton" Content="清除" Click="ResetOptions" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
-                                <TextBlock x:Name="LaunchSummary" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" FontSize="13"/>
-                            </DockPanel>
-                            <StackPanel x:Name="OptionsPanel" Visibility="Collapsed" Margin="0,6,0,0">
-                                <WrapPanel Margin="0,0,0,8">
-                                    <RadioButton x:Name="UseFile" Content="当前文件" GroupName="Source" IsChecked="True" Checked="OptionsChanged" Style="{StaticResource SourceOption}"/>
-                                    <RadioButton x:Name="UseInput" Content="独立 TOML" GroupName="Source" Checked="OptionsChanged" Style="{StaticResource SourceOption}"/>
-                                </WrapPanel>
-                                <TextBox x:Name="LaunchToml" Style="{StaticResource Mono}" Background="{DynamicResource Rail}" BorderThickness="2,0,0,0" Visibility="Collapsed" AcceptsTab="True"
-                                         Height="116" Margin="0,0,0,8" AutomationProperties.Name="独立 TOML" TextChanged="OptionsChanged" IsUndoEnabled="False"/>
-                                <TextBlock Text="默认设备名动态使用本机主机名（${HOSTNAME}）。每行可覆盖一项，例如 prefix=my-desktop" TextWrapping="Wrap" Style="{StaticResource Secondary}" Margin="0,2,0,7"/>
-                                <TextBox x:Name="Overrides" Style="{StaticResource Mono}" Background="{DynamicResource Rail}" BorderThickness="2,0,0,0" Height="66" TextChanged="OptionsChanged"
-                                         AutomationProperties.Name="启动参数覆盖" IsUndoEnabled="False"/>
-                                <DockPanel Margin="0,9,0,0">
-                                    <Button x:Name="CheckLaunchButton" DockPanel.Dock="Right" Content="校验启动配置" Style="{StaticResource Action}" Margin="0" Click="CheckLaunch"/>
-                                    <TextBlock Text="仅对新发布生效，不写入文件。请勿在覆盖项中填写密钥。" Style="{StaticResource Secondary}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                            </StackPanel>
-                        </StackPanel>
-
-                        <Grid x:Name="Stage" Visibility="Collapsed">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition x:Name="SceneHeight" Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
+                        <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="224"/>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="88"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,14" Height="38">
-                                <Button x:Name="AddTarget" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="ToggleLauncher"
-                                        ToolTip="添加目标  Ctrl+N" Margin="4,0,-7,0">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path x:Name="AddIcon" Style="{StaticResource Glyph}" Margin="0,0,3,0" Data="M4 10 H16 M10 4 V16"/>
-                                        <TextBlock x:Name="AddCaption" Text="添加目标" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                <StackPanel x:Name="Pagination" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
-                                    <Button ToolTip="上一组线路" AutomationProperties.Name="上一组线路" Click="PreviousPage" Style="{StaticResource Quiet}">
-                                        <Path Style="{StaticResource Glyph}" Margin="0" Data="M13 5 L8 10 13 15"/>
-                                    </Button>
-                                    <TextBlock x:Name="PageIndex" FontFamily="{StaticResource CodeFont}" VerticalAlignment="Center"/>
-                                    <Button ToolTip="下一组线路" AutomationProperties.Name="下一组线路" Click="NextPage" Style="{StaticResource Quiet}">
-                                        <Path Style="{StaticResource Glyph}" Margin="0" Data="M7 5 L12 10 7 15"/>
-                                    </Button>
-                                </StackPanel>
-                                <Button x:Name="StopRoute" DockPanel.Dock="Right" Content="停止进程" Visibility="Collapsed"
-                                        Style="{StaticResource Quiet}" Foreground="{DynamicResource Danger}" Click="StopPublisher"
-                                        MouseEnter="PreviewImpact" MouseLeave="PreviewImpact" GotKeyboardFocus="PreviewImpact" LostKeyboardFocus="PreviewImpact"/>
-                                <Button x:Name="AllLogs" DockPanel.Dock="Right" Content="全部线路" Visibility="Collapsed" Style="{StaticResource Quiet}" Click="ShowAllLogs"/>
-                                <DockPanel VerticalAlignment="Center" LastChildFill="False">
-                                    <TextBlock x:Name="DeviceTitle" FontSize="17" FontWeight="SemiBold" MaxWidth="150"
-                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                                    <TextBlock x:Name="PublisherCount" Style="{StaticResource Secondary}" TextWrapping="NoWrap"
-                                               VerticalAlignment="Center" Margin="14,0,0,0"/>
-                                </DockPanel>
-                            </DockPanel>
-                            <ListBox x:Name="PublisherGrid" Grid.Row="1" Grid.ColumnSpan="3" Background="Transparent" BorderThickness="0" Padding="0" Margin="0"
-                                     ItemContainerStyle="{StaticResource Endpoint}"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                     SelectionChanged="InspectPublisher" AutomationProperties.Name="发布线路">
-                                <ListBox.Template>
-                                    <ControlTemplate TargetType="ListBox">
-                                        <ItemsPresenter/>
-                                    </ControlTemplate>
-                                </ListBox.Template>
-                                <ListBox.ItemsPanel>
-                                    <ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate>
-                                </ListBox.ItemsPanel>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
+                            <Grid>
+                                <TextBox x:Name="AddressInput" Height="40" Padding="11,9" FontFamily="{StaticResource CodeFont}" FontSize="14"
+                                         Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1"
+                                         VerticalContentAlignment="Center" KeyDown="AddressInputKeyDown"
+                                         AutomationProperties.Name="连接地址输入框" ToolTip="输入中继地址，支持用逗号、空格或换行一次填写多个"/>
+                                <TextBlock Text="user@ssmcp.lmm.best（支持多个，逗号或回车添加）" IsHitTestVisible="False"
+                                           FontFamily="{StaticResource CodeFont}" FontSize="13" Foreground="{DynamicResource Muted}"
+                                           VerticalAlignment="Center" Margin="13,0,10,0" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=AddressInput}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                            <Button x:Name="AddAddressButton" Grid.Column="1" Content="添加" Style="{StaticResource Primary}"
+                                    Height="40" Padding="18,0" Margin="8,0,0,0" Click="AddAddresses"
+                                    AutomationProperties.Name="添加连接地址"/>
+                        </Grid>
+
+                        <Border x:Name="EmptyAddressPrompt" Visibility="Visible" Background="{DynamicResource Surface}"
+                                BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="8"
+                                Padding="12,10" Margin="0,12,0,0">
+                            <TextBlock Text="配置文件中暂无连接地址，请在上方填写一个或多个中继地址（例如 user@ssmcp.lmm.best）。"
+                                       Style="{StaticResource Secondary}" FontSize="12.5"/>
+                        </Border>
+
+                        <ItemsControl x:Name="TargetList" Margin="0,12,0,0" Visibility="Collapsed" AutomationProperties.Name="已配置的连接地址">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}"
+                                            BorderThickness="1" CornerRadius="8" Padding="11,7" Margin="0,0,0,6">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="224"/>
+                                                <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="88"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Label, NotifyOnTargetUpdated=True}" Loaded="CheckTruncation"
-                                                       SizeChanged="CheckTruncation" TargetUpdated="CheckTruncation" Margin="0,0,12,0"
-                                                       FontFamily="{StaticResource CodeFont}" FontSize="15" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding DisplayStatus}" ToolTip="{Binding DisplayTime}"
-                                                       HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding DisplayState}" Value="{x:Static local:RouteState.Retrying}">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Waiting}"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                     Fill="{Binding DotBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Address}" FontFamily="{StaticResource CodeFont}"
+                                                       FontSize="13.5" Foreground="{DynamicResource Text}" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Address}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Status}" FontFamily="{StaticResource CodeFont}"
+                                                       FontSize="11.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                                                       Margin="10,0,8,0"/>
+                                            <Button Grid.Column="3" Content="授权" Style="{StaticResource Quiet}" FontSize="12"
+                                                    Padding="8,3" Tag="{Binding Address}" Click="AuthorizeTarget"
+                                                    ToolTip="为此地址执行登录或核对 TLS 指纹"/>
+                                            <Button Grid.Column="4" Content="×" Style="{StaticResource Quiet}" FontSize="14"
+                                                    Padding="7,2" Margin="2,0,0,0" Tag="{Binding Address}" Click="RemoveTarget"
+                                                    ToolTip="从配置文件移除此地址" AutomationProperties.Name="移除连接地址"/>
                                         </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                            <local:HistoryStrip x:Name="Strip" Grid.Row="1" Grid.Column="1"
-                                               AutomationProperties.Name="最近 60 秒的连接状态"
-                                               AutomationProperties.HelpText="单击选择线路，拖动回看。也可使用方向键回看，按 End 返回现在。"/>
-                            <TextBlock x:Name="ProbeTime" Grid.Row="2" Style="{StaticResource Secondary}" Margin="0,7,0,6"/>
-                            <Grid x:Name="ScaleLabels" Grid.Row="2" Grid.Column="1" Margin="12,7,12,6">
-                                <Grid.Style>
-                                    <Style TargetType="Grid">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Value, ElementName=Strip}" Value="0">
-                                                <Setter Property="Opacity" Value="0"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=Strip}" Value="True">
-                                                <Setter Property="Opacity" Value="1"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=Strip}" Value="True">
-                                                <Setter Property="Opacity" Value="1"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Grid.Style>
-                                <TextBlock Text="−60 s" FontFamily="{StaticResource CodeFont}" Style="{StaticResource Secondary}"/>
-                                <TextBlock Text="−30 s" FontFamily="{StaticResource CodeFont}" Style="{StaticResource Secondary}" HorizontalAlignment="Center"/>
-                                <TextBlock Text="现在" Foreground="{DynamicResource Accent}" HorizontalAlignment="Right"
-                                           FontSize="13" FontFamily="{StaticResource CodeFont}"/>
-                            </Grid>
-                        </Grid>
-                        <StackPanel x:Name="JournalPane" Visibility="Collapsed" Margin="0,6,0,0">
-                            <Border Padding="0,4,0,0">
-                                <DockPanel>
-                                    <Button x:Name="ClearLog" DockPanel.Dock="Right" Content="清空" Style="{StaticResource Quiet}" Click="ClearActivity" Visibility="Collapsed"/>
-                                    <Button Click="ToggleJournal" Style="{StaticResource Quiet}" Padding="0,7" HorizontalAlignment="Left" AutomationProperties.Name="展开或收起日志">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path x:Name="LogArrow" Style="{StaticResource Glyph}" Margin="0,0,6,0" Data="M7 5 L12 10 7 15"/>
-                                            <TextBlock x:Name="ActivityTitle" Text="日志" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
-                                            <TextBlock x:Name="ProcessInfo" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                                        </StackPanel>
-                                    </Button>
-                                </DockPanel>
-                            </Border>
-                            <TextBox x:Name="Activity" Style="{StaticResource TerminalLog}" IsReadOnly="True" Height="178" Visibility="Collapsed" Margin="0,8,0,0"
-                                     Padding="14,12" TextBlock.LineHeight="21" AutomationProperties.Name="进程日志" TextWrapping="Wrap" HorizontalScrollBarVisibility="Disabled"/>
-                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <DockPanel Margin="0,10,0,0">
+                            <Button DockPanel.Dock="Right" Content="打开目录" Style="{StaticResource Quiet}" FontSize="11.5"
+                                    Padding="6,2" Click="OpenConfigFolder" ToolTip="在资源管理器中打开配置文件目录"/>
+                            <TextBlock x:Name="ConfigSummaryText" FontFamily="{StaticResource CodeFont}" FontSize="11.5"
+                                       Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
                     </StackPanel>
-                    <Grid x:Name="ResourcesPage" Visibility="Collapsed" Margin="0,24,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.29*" MinWidth="172" MaxWidth="248"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,2,28,0">
-                            <TextBlock Text="资源" Style="{StaticResource PageTitle}" Margin="0,0,0,24"/>
-                            <TextBlock Text="筛选路径、目标或来源" Style="{StaticResource Secondary}" Margin="0,0,0,8"/>
-                            <TextBox x:Name="ResourceFilter" Height="36" AutomationProperties.Name="查找资源" Background="Transparent"
-                            BorderThickness="0,0,0,1" ToolTip="按路径、目标或来源筛选" TextChanged="FilterResources"/>
-                            <TextBlock Margin="0,16,0,0" Style="{StaticResource Secondary}">
-                            <Run Text="{Binding Items.Count, ElementName=MountGrid, Mode=OneWay}"/> 个挂载  ·  <Run Text="{Binding Items.Count, ElementName=ResourceGrid, Mode=OneWay}"/> 个资源
-                            </TextBlock>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1">
+                </Border>
 
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,12">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button Content="添加挂载" Style="{StaticResource Quiet}" Foreground="{DynamicResource Accent}" Click="AddMount"/>
-                                        <Button Content="编辑…" Visibility="{Binding HasItems, ElementName=MountGrid, Converter={StaticResource WhenTrue}}" Style="{StaticResource Quiet}" Click="EditMount"/>
-                                        <Button Content="移除" Visibility="{Binding HasItems, ElementName=MountGrid, Converter={StaticResource WhenTrue}}" Style="{StaticResource Quiet}" Click="RemoveMount"/>
-                                    </StackPanel>
-                                    <TextBlock Text="挂载" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <Grid>
-                                    <DataGrid x:Name="MountGrid" Style="{StaticResource Table}" MinHeight="94" MaxHeight="325" AutomationProperties.Name="挂载列表">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="路径" Binding="{Binding Path}" Width="*"/>
-                                            <DataGridTextColumn Header="目标" Binding="{Binding Scope}" Width="*"/>
-                                            <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="2*"/>
-                                            <DataGridTextColumn Header="权限" Binding="{Binding Mode}" Width="64"/>
-                                            <DataGridTextColumn Header="配置文件" Binding="{Binding SourceFile}" Width="*"/>
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                    <TextBlock Text="暂无匹配的挂载" Style="{StaticResource EmptyTable}" Tag="{Binding HasItems, ElementName=MountGrid}"/>
-                                </Grid>
+                <!-- Card 2: Background Service & Start on Boot -->
+                <Border x:Name="ServicePanel" Style="{StaticResource Panel}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse x:Name="ServiceDot" Width="9" Height="9" Fill="{DynamicResource Muted}"
+                                             VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="后台服务" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="ServiceStatusText" Text="已停止" FontFamily="{StaticResource CodeFont}"
+                                           FontSize="12" Foreground="{DynamicResource Muted}" Margin="17,4,0,0"/>
                             </StackPanel>
+                            <CheckBox x:Name="ServiceToggle" Grid.Column="1" Style="{StaticResource ToggleSwitch}"
+                                      Click="ToggleService" AutomationProperties.Name="后台服务开关" ToolTip="启动或停止后台服务"/>
+                        </Grid>
 
-                        <Border Style="{StaticResource Panel}" Margin="0,25,0,0">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,9">
-                                    <Button Content="添加资源" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Foreground="{DynamicResource Accent}" Click="AddResource"/>
-                                    <TextBlock Text="本地资源" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <StackPanel Margin="0,4,0,16">
-                                    <TextBlock Text="本地终端" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
-                                    <TextBlock Text="保存后只影响新的发布线路。终端不会自动共享；开始发布时可仅发布资源。"
-                                               Margin="0,4,0,8" TextWrapping="Wrap" Style="{StaticResource Secondary}"/>
-                                    <WrapPanel>
-                                        <CheckBox x:Name="PreferPowerShell" Content="PowerShell（默认）" Margin="0,7,18,7"
-                                                  Foreground="{DynamicResource Text}"/>
-                                        <CheckBox x:Name="PreferCmd" Content="CMD" Margin="0,7,18,7"
-                                                  Foreground="{DynamicResource Text}"/>
-                                        <Button x:Name="SaveShellPreferencesButton" Content="保存终端首选项"
-                                                Click="SaveShellPreferences" Style="{StaticResource Action}"/>
-                                    </WrapPanel>
-                                </StackPanel>
-                                <Grid>
-                                    <DataGrid x:Name="ResourceGrid" Style="{StaticResource Table}" MinHeight="94" MaxHeight="290" AutomationProperties.Name="本地资源列表">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="名称" Binding="{Binding Path}" Width="*"/>
-                                            <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="92"/>
-                                            <DataGridTextColumn Header="来源" Binding="{Binding Source}" Width="2*"/>
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                    <TextBlock Text="暂无匹配的资源" Style="{StaticResource EmptyTable}" Tag="{Binding HasItems, ElementName=ResourceGrid}"/>
-                                </Grid>
+                        <Border Height="1" Background="{DynamicResource Stroke}" Margin="0,0,0,12"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="开机自启动" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
+                                <TextBlock x:Name="AutoStartStatusText" Text="已关闭" FontSize="12"
+                                           Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/>
                             </StackPanel>
-                        </Border>
-                        </StackPanel>
-                    </Grid>
+                            <CheckBox x:Name="AutoStartToggle" Grid.Column="1" Style="{StaticResource ToggleSwitch}"
+                                      Click="ToggleAutoStart" AutomationProperties.Name="开机自启动开关" ToolTip="开启或关闭开机自启动"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-                    <Grid x:Name="PluginsPage" Visibility="Collapsed" Margin="0,20,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.25*" MinWidth="188" MaxWidth="248"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,2,24,0">
-                            <TextBlock Text="插件管理" Style="{StaticResource PageTitle}" Margin="0,0,0,12"/>
-                            <Border Style="{StaticResource Panel}" Padding="12,10" Margin="0,0,0,14">
-                                <TextBlock x:Name="PluginState" Text="请选择配置并刷新插件。" TextWrapping="Wrap"
-                                           Style="{StaticResource Secondary}" FontSize="12.5"/>
-                            </Border>
-                            <Button Content="刷新插件列表" Style="{StaticResource Primary}" Margin="0,0,0,8" HorizontalAlignment="Stretch" Click="RefreshPlugins"/>
-                            <Button x:Name="PluginImportButton" Content="导入本地 JSON 清单…" Style="{StaticResource Action}" Margin="0,0,0,8"
-                                    HorizontalAlignment="Stretch" IsEnabled="False" Click="ImportPlugin"/>
-                            <Button Content="打开 TOML 配置编辑器" Style="{StaticResource MenuAction}" Click="OpenConfigFromPlugins"/>
-                            <TextBlock Text="配置片段位于所选配置的 .d 目录。所有安装、启用与更新均经清单审阅；不会自动安装外部软件。"
-                                       Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,14,0,0" FontSize="12"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1">
-                            <UniformGrid Columns="4" Margin="0,0,0,16">
-                                <Border Style="{StaticResource StatCard}" Margin="0,0,10,0">
-                                    <StackPanel>
-                                        <TextBlock Text="已安装" Style="{StaticResource Secondary}" FontSize="12"/>
-                                        <TextBlock x:Name="StatInstalledCount" Text="0" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource StatCard}" Margin="0,0,10,0">
-                                    <StackPanel>
-                                        <TextBlock Text="已启用" Style="{StaticResource Secondary}" FontSize="12"/>
-                                        <TextBlock x:Name="StatEnabledCount" Text="0" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Success}" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource StatCard}" Margin="0,0,10,0">
-                                    <StackPanel>
-                                        <TextBlock Text="可更新" Style="{StaticResource Secondary}" FontSize="12"/>
-                                        <TextBlock x:Name="StatUpdatesCount" Text="0" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Waiting}" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource StatCard}">
-                                    <StackPanel>
-                                        <TextBlock Text="官方预设" Style="{StaticResource Secondary}" FontSize="12"/>
-                                        <TextBlock x:Name="StatCatalogCount" Text="0" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,4,0,0"/>
-                                    </StackPanel>
-                                </Border>
-                            </UniformGrid>
-
-                            <Border Style="{StaticResource Panel}">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,10">
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <RadioButton x:Name="FilterAll" Tag="all" Content="全部" GroupName="PluginFilter" IsChecked="True" Style="{StaticResource FilterPill}" Click="PluginFilterChanged"/>
-                                            <RadioButton x:Name="FilterEnabled" Tag="enabled" Content="已启用" GroupName="PluginFilter" Style="{StaticResource FilterPill}" Click="PluginFilterChanged"/>
-                                            <RadioButton x:Name="FilterDisabled" Tag="disabled" Content="已禁用" GroupName="PluginFilter" Style="{StaticResource FilterPill}" Click="PluginFilterChanged"/>
-                                            <RadioButton x:Name="FilterUpdates" Tag="updates" Content="可更新" GroupName="PluginFilter" Style="{StaticResource FilterPill}" Click="PluginFilterChanged"/>
-                                        </StackPanel>
-                                        <TextBlock Text="已安装插件" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                    <Grid>
-                                        <DataGrid x:Name="InstalledPlugins" Style="{StaticResource Table}" MinHeight="94" MaxHeight="270"
-                                                  SelectionMode="Single" SelectionChanged="PluginSelectionChanged" AutomationProperties.Name="已安装插件">
-                                            <DataGrid.Columns>
-                                                <DataGridTextColumn Header="插件" Binding="{Binding Name}" Width="1.2*"/>
-                                                <DataGridTextColumn Header="版本" Binding="{Binding VersionDisplay}" Width="115"/>
-                                                <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="125"/>
-                                                <DataGridTemplateColumn Header="快捷操作" Width="250">
-                                                    <DataGridTemplateColumn.CellTemplate>
-                                                        <DataTemplate>
-                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                <Button Content="{Binding ToggleLabel}" Click="RowTogglePlugin">
-                                                                    <Button.Style>
-                                                                        <Style TargetType="Button" BasedOn="{StaticResource CompactPrimary}">
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding Enabled}" Value="True">
-                                                                                    <Setter Property="Background" Value="{DynamicResource Surface}"/>
-                                                                                    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-                                                                                    <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>
-                                                                                    <Setter Property="BorderThickness" Value="1"/>
-                                                                                    <Setter Property="FontWeight" Value="Normal"/>
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </Button.Style>
-                                                                </Button>
-                                                                <Button Content="更新" Click="RowUpdatePlugin">
-                                                                    <Button.Style>
-                                                                        <Style TargetType="Button" BasedOn="{StaticResource CompactAction}">
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding HasUpdate}" Value="True">
-                                                                                    <Setter Property="Background" Value="{DynamicResource WaitingSoft}"/>
-                                                                                    <Setter Property="Foreground" Value="{DynamicResource Waiting}"/>
-                                                                                    <Setter Property="BorderBrush" Value="{DynamicResource Waiting}"/>
-                                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </Button.Style>
-                                                                </Button>
-                                                                <Button Content="配置" Style="{StaticResource CompactAction}" Click="RowConfigurePlugin" ToolTip="编辑插件设置（需先禁用）"/>
-                                                                <Button Content="删除" Style="{StaticResource CompactDanger}" Margin="0" Click="RowRemovePlugin"/>
-                                                            </StackPanel>
-                                                        </DataTemplate>
-                                                    </DataGridTemplateColumn.CellTemplate>
-                                                </DataGridTemplateColumn>
-                                            </DataGrid.Columns>
-                                        </DataGrid>
-                                        <TextBlock Text="暂无匹配的已安装插件" Style="{StaticResource EmptyTable}" Tag="{Binding HasItems, ElementName=InstalledPlugins}"/>
-                                    </Grid>
-                                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
-                                        <TextBlock x:Name="InstalledPluginDetails" Text="{Binding SelectedItem.Details, ElementName=InstalledPlugins, FallbackValue=选择上方插件查看详情，或直接点击行内快捷操作, TargetNullValue=选择上方插件查看详情，或直接点击行内快捷操作}"
-                                                   Style="{StaticResource Secondary}" TextWrapping="Wrap" MaxHeight="96"
-                                                   AutomationProperties.Name="已安装插件详情"/>
-                                    </Border>
-                                    <WrapPanel Margin="0,10,0,0">
-                                        <Button x:Name="PluginEnableButton" Content="启用…" Style="{StaticResource Primary}" Click="EnablePlugin" IsEnabled="False"/>
-                                        <Button x:Name="PluginDisableButton" Content="禁用…" Style="{StaticResource Action}" Click="DisablePlugin" IsEnabled="False"/>
-                                        <Button x:Name="PluginUpdateButton" Content="更新至预设…" Style="{StaticResource Action}" Click="UpdatePlugin" IsEnabled="False"/>
-                                        <Button x:Name="PluginSettingsButton" Content="配置…" Style="{StaticResource Action}" Click="ConfigurePlugin" IsEnabled="False"
-                                                ToolTip="先禁用插件，再编辑结构化设置" ToolTipService.ShowOnDisabled="True" AutomationProperties.HelpText="先禁用插件，再编辑结构化设置"/>
-                                        <Button x:Name="PluginInspectInstalledButton" Content="审阅清单…" Style="{StaticResource Action}" Click="InspectInstalledPlugin" IsEnabled="False"/>
-                                        <Button x:Name="PluginRemoveButton" Content="删除配置…" Style="{StaticResource DangerAction}" Margin="0" Click="RemovePlugin" IsEnabled="False"/>
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource Panel}" Margin="0,18,0,0">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,12">
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                            <TextBox x:Name="PluginQuery" Width="210" MinHeight="34" Margin="0,0,8,0"
-                                                     KeyDown="PluginQueryKey" AutomationProperties.Name="搜索官方插件" ToolTip="输入关键词后按 Enter 搜索"/>
-                                            <Button x:Name="PluginSearchButton" Style="{StaticResource Action}" Margin="0"
-                                                    Content="搜索" IsEnabled="False" Click="RefreshPlugins"/>
-                                        </StackPanel>
-                                        <TextBlock Text="官方预设目录" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                    <Grid>
-                                        <DataGrid x:Name="PluginCatalog" Style="{StaticResource Table}" MinHeight="94" MaxHeight="270"
-                                                  SelectionMode="Single" SelectionChanged="PluginSelectionChanged" AutomationProperties.Name="官方插件列表">
-                                            <DataGrid.Columns>
-                                                <DataGridTextColumn Header="插件" Binding="{Binding Name}" Width="1.1*"/>
-                                                <DataGridTextColumn Header="版本" Binding="{Binding Version}" Width="80"/>
-                                                <DataGridTextColumn Header="状态" Binding="{Binding CatalogPresence}" Width="72"/>
-                                                <DataGridTextColumn Header="简介" Binding="{Binding Description}" Width="1.6*"/>
-                                                <DataGridTemplateColumn Header="快捷操作" Width="195">
-                                                    <DataGridTemplateColumn.CellTemplate>
-                                                        <DataTemplate>
-                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                <Button Content="安装" Style="{StaticResource CompactPrimary}" IsEnabled="{Binding CanInstall}" Click="RowInstallPlugin"/>
-                                                                <Button Content="Win .cmd" Style="{StaticResource CompactAction}" IsEnabled="{Binding CanInstall}"
-                                                                        Visibility="{Binding IsDesktopCommander, Converter={StaticResource WhenTrue}}" Click="RowInstallWindowsNpm"/>
-                                                                <Button Content="预览" Style="{StaticResource CompactAction}" Margin="0" Click="RowInspectCatalog"/>
-                                                            </StackPanel>
-                                                        </DataTemplate>
-                                                    </DataGridTemplateColumn.CellTemplate>
-                                                </DataGridTemplateColumn>
-                                            </DataGrid.Columns>
-                                        </DataGrid>
-                                        <TextBlock Text="暂无匹配的官方预设" Style="{StaticResource EmptyTable}" Tag="{Binding HasItems, ElementName=PluginCatalog}"/>
-                                    </Grid>
-                                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
-                                        <TextBlock x:Name="CatalogPluginDetails" Text="{Binding SelectedItem.Details, ElementName=PluginCatalog, FallbackValue=选择官方预设查看简介，或直接点击行内安装, TargetNullValue=选择官方预设查看简介，或直接点击行内安装}"
-                                                   Style="{StaticResource Secondary}" TextWrapping="Wrap" MaxHeight="96"
-                                                   AutomationProperties.Name="官方预设详情"/>
-                                    </Border>
-                                    <WrapPanel Margin="0,10,0,0">
-                                        <Button x:Name="PluginInstallButton" Content="安装（默认禁用）…" Style="{StaticResource Primary}" Click="InstallCatalogPlugin" IsEnabled="False"/>
-                                        <Button x:Name="PluginWindowsInstallButton" Content="Windows npm .cmd 版本…" Style="{StaticResource Action}" Click="InstallWindowsNpmPlugin" IsEnabled="False"/>
-                                        <Button x:Name="PluginInspectCatalogButton" Content="预览清单…" Style="{StaticResource Action}" Margin="0" Click="InspectCatalogPlugin" IsEnabled="False"/>
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid x:Name="AccountsPage" Visibility="Collapsed" Margin="0,24,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.29*" MinWidth="172" MaxWidth="248"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,2,28,0">
-                            <TextBlock Text="账号与信任" Style="{StaticResource PageTitle}" Margin="0,0,0,24"/>
-                            <TextBlock Style="{StaticResource Secondary}">
-                            <Run Text="{Binding Items.Count, ElementName=AccountGrid, Mode=OneWay}"/> 个账号
-                            </TextBlock>
-                            <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,0">
-                            <Run Text="{Binding Items.Count, ElementName=TrustGrid, Mode=OneWay}"/> 台可信服务器
-                            </TextBlock>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1">
-
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,12">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button Content="退出账号" Visibility="{Binding HasItems, ElementName=AccountGrid, Converter={StaticResource WhenTrue}}" Style="{StaticResource Quiet}" Click="Logout"/>
-                                        <Button Content="删除登出记录" Visibility="{Binding HasItems, ElementName=AccountGrid, Converter={StaticResource WhenTrue}}" Style="{StaticResource Quiet}" Click="Forget"/>
-                                    </StackPanel>
-                                    <TextBlock Text="本地授权" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <Grid>
-                                    <DataGrid x:Name="AccountGrid" Style="{StaticResource Table}" MinHeight="94" MaxHeight="260" AutomationProperties.Name="授权账号">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="访问目标" Binding="{Binding Target}" Width="*"/>
-                                            <DataGridTextColumn Header="授权状态" Binding="{Binding Status}" Width="106"/>
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                    <TextBlock Text="此设备尚未保存授权" Style="{StaticResource EmptyTable}" Tag="{Binding HasItems, ElementName=AccountGrid}"/>
-                                </Grid>
+                <!-- Collapsible Live Log Drawer -->
+                <StackPanel x:Name="JournalPane">
+                    <DockPanel>
+                        <Button x:Name="ClearLogButton" DockPanel.Dock="Right" Content="清空" Style="{StaticResource Quiet}"
+                                FontSize="12" Padding="8,4" Visibility="Collapsed" Click="ClearActivity"/>
+                        <Button x:Name="JournalToggle" Style="{StaticResource Quiet}" Padding="4,6" HorizontalAlignment="Left"
+                                Click="ToggleJournal" AutomationProperties.Name="展开或收起运行日志">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="LogArrow" Style="{StaticResource Glyph}" Margin="0,0,6,0" Data="M7 5 L12 10 7 15"/>
+                                <TextBlock Text="运行日志" FontSize="13" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ProcessInfo" FontFamily="{StaticResource CodeFont}" FontSize="11.5"
+                                           Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                             </StackPanel>
-
-                        <Border Style="{StaticResource Panel}" Margin="0,25,0,0">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,12">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button Content="添加指纹…" Style="{StaticResource Quiet}" Foreground="{DynamicResource Accent}" Click="AddTrust"/>
-                                        <Button Content="移除指纹" Visibility="{Binding HasItems, ElementName=TrustGrid, Converter={StaticResource WhenTrue}}" Style="{StaticResource Quiet}" Click="RemoveTrust"/>
-                                    </StackPanel>
-                                    <TextBlock Text="可信服务器" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <Grid>
-                                    <DataGrid x:Name="TrustGrid" Style="{StaticResource Table}" MinHeight="94" MaxHeight="260" AutomationProperties.Name="可信服务器">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="服务器" Binding="{Binding Authority}" Width="*"/>
-                                            <DataGridTextColumn Header="SHA-256 公钥指纹" Binding="{Binding Fingerprint}" Width="2*"/>
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                    <TextBlock Text="暂无可信服务器" Style="{StaticResource EmptyTable}" Tag="{Binding HasItems, ElementName=TrustGrid}"/>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid x:Name="ConfigPage" Visibility="Collapsed" Margin="0,20,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.25*" MinWidth="188" MaxWidth="248"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,2,24,0">
-                            <TextBlock Text="配置文件" Style="{StaticResource PageTitle}" Margin="0,0,0,18"/>
-                            <Button Content="检查磁盘配置" Style="{StaticResource Action}" Margin="0,0,0,8" HorizontalAlignment="Stretch" Click="ValidateConfig"/>
-                            <Button Content="导入本地配置…" Style="{StaticResource Action}" Margin="0,0,0,8" HorizontalAlignment="Stretch" Click="DiscoverConfig"/>
-                            <Button Content="打开所在目录" Style="{StaticResource MenuAction}" Click="OpenConfigFolder"/>
-                            <Button Content="管理插件片段…" Style="{StaticResource MenuAction}" Click="OpenPluginsFromConfig"/>
-                            <Border Style="{StaticResource Panel}" Padding="12,10" Margin="0,16,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="已读取的配置文件" Style="{StaticResource Secondary}" FontWeight="SemiBold" FontSize="12"/>
-                                    <TextBlock x:Name="ConfigSources" TextWrapping="Wrap" FontFamily="{StaticResource CodeFont}" Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,8,0,0"/>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                        <Border Grid.Column="1" Style="{StaticResource Panel}">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,12">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button x:Name="RevertConfigButton" Content="撤销修改" Style="{StaticResource Action}" IsEnabled="False" Click="RevertConfig"/>
-                                        <Button x:Name="SaveButton" Content="保存" Style="{StaticResource Primary}" Margin="0" Padding="22,6" Click="SaveConfig"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="TOML 配置" FontFamily="{StaticResource CodeFont}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                        <Border x:Name="ConfigBadge" Style="{StaticResource StatusBadge}" Margin="12,0,0,0">
-                                            <TextBlock x:Name="ConfigState" Text="尚未读取" Style="{StaticResource StatusBadgeText}"/>
-                                        </Border>
-                                        <TextBlock x:Name="ConfigStats" Style="{StaticResource Secondary}" FontFamily="{StaticResource CodeFont}" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                    </StackPanel>
-                                </DockPanel>
-                                <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="10" Padding="2">
-                                    <TextBox x:Name="TomlEditor" Style="{StaticResource Mono}" Height="448" TextBlock.LineHeight="22" AcceptsTab="True" Padding="14,12"
-                                             Background="Transparent" BorderThickness="0" TextChanged="EditorChanged" AutomationProperties.Name="TOML 配置"/>
-                                </Border>
-                                <DockPanel Margin="0,10,0,0">
-                                    <TextBlock DockPanel.Dock="Right" Text="Ctrl+S 快速保存" Style="{StaticResource Secondary}" FontSize="12"/>
-                                    <TextBlock Text="保存时自动校验主文件与 .d 插件配置片段" Style="{StaticResource Secondary}" FontSize="12"/>
-                                </DockPanel>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-
-                    <Grid x:Name="ConsolePage" Visibility="Collapsed" Margin="0,24,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.29*" MinWidth="172" MaxWidth="248"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,2,28,0">
-                            <TextBlock Text="命令行" Style="{StaticResource PageTitle}" Margin="0,0,0,24"/>
-                            <Button Content="CLI 帮助" Tag="--help" Click="ConsolePreset" Style="{StaticResource MenuAction}"/>
-                            <Button Content="校验覆盖项" Tag="--set|/publisher_name=my-desktop|--check-config" Click="ConsolePreset" Style="{StaticResource MenuAction}"/>
-                            <Button Content="配置帮助" Tag="config|--help" Click="ConsolePreset" Style="{StaticResource MenuAction}"/>
-                            <Button Content="校验标准输入" Tag="-F|-|--check-config" Click="ConsolePreset" Style="{StaticResource MenuAction}"/>
-                            <Button Content="账号帮助" Tag="auth|--help" Click="ConsolePreset" Style="{StaticResource MenuAction}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1">
-                            <Grid Margin="0,6,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="参数 · 每行一项" Style="{StaticResource Secondary}"/>
-                                    <TextBox x:Name="ConsoleArgs" Style="{StaticResource Mono}" Height="115" Background="{DynamicResource Rail}" BorderThickness="0,0,0,1" Text="--help" Margin="0,7,0,0" AutomationProperties.Name="CLI 参数"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="标准输入" Style="{StaticResource Secondary}"/>
-                                    <TextBox x:Name="ConsoleInput" Style="{StaticResource Mono}" Height="115" Background="{DynamicResource Rail}" BorderThickness="0,0,0,1" Margin="0,7,0,0" AutomationProperties.Name="标准输入"/>
-                                </StackPanel>
-                            </Grid>
-                            <WrapPanel Margin="0,6,0,15">
-                                <Button x:Name="RunButton" Content="运行" Style="{StaticResource Primary}" Click="RunConsole"/>
-                                <Button x:Name="StopCommandButton" Content="停止" Style="{StaticResource Quiet}" Click="StopConsole" IsEnabled="False"/>
-                                <TextBlock x:Name="ConsoleStatus" VerticalAlignment="Center" Style="{StaticResource Secondary}"/>
-                            </WrapPanel>
-                            <TextBox x:Name="ConsoleOutput" Style="{StaticResource TerminalLog}" IsReadOnly="True" Height="300" BorderThickness="2,0,0,0" Padding="12,10" TextBlock.LineHeight="21"
-                                     AutomationProperties.Name="命令输出"/>
-                        </StackPanel>
-                    </Grid>
+                        </Button>
+                    </DockPanel>
+                    <TextBox x:Name="Activity" Style="{StaticResource TerminalLog}" IsReadOnly="True" Height="168"
+                             Visibility="Collapsed" Margin="0,6,0,0" Padding="12,10" TextBlock.LineHeight="20"
+                             AutomationProperties.Name="后台服务运行日志" TextWrapping="Wrap" HorizontalScrollBarVisibility="Disabled"/>
                 </StackPanel>
-            </ScrollViewer>
-        </Grid>
-        <DockPanel x:Name="FileBar" Grid.Row="2" Visibility="Collapsed" Height="44" Margin="0,0,15,4">
-            <TextBlock x:Name="CliVersion" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontFamily="{StaticResource CodeFont}" FontSize="12" VerticalAlignment="Center"/>
-            <Button Click="ChooseConfig" Content="切换配置" Style="{StaticResource Quiet}" Padding="0,6,14,6" ToolTip="选择主配置文件"/>
-            <TextBlock x:Name="ConfigPathText" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontFamily="{StaticResource CodeFont}" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        </DockPanel>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </Window>

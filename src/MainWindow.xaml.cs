@@ -5,158 +5,71 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 
 namespace Ssmcp.Windows;
 
 public partial class MainWindow : Window
 {
     private readonly Cli cli = new();
-    private readonly ObservableCollection<PublisherJob> publishers = [];
-    private readonly ObservableCollection<PublisherRoute> routes = [];
-    private readonly List<AuthorizationRequest> authorization = [];
-    private readonly List<HostRow> hosts = [];
-    private PublisherJob? loginJob;
-    private Process? command;
-    private string? defaultConfig;
-    private string? config;
-    private string? originalToml;
-    private string editorBaseline = "";
-    private string? revision;
-    private bool editorReady;
+    private readonly AutoStartManager autoStart;
+    private readonly bool startMinimized;
+    private readonly ObservableCollection<TargetRow> targets = [];
+    private readonly Queue<string> logLines = [];
+
+    private Process? serviceProcess;
+    private bool serviceStopping;
+    private Process? loginProcess;
+    private AuthState? activeAuth;
+    private string? configPath;
     private bool busy;
     private bool closing;
+    private bool journalOpen;
 
-    public MainWindow() : this(WindowsShellPreference.DefaultPath()) { }
+    public MainWindow() : this(WindowsRegistryAutoStartStore.CreateDefault(), App.AutoStartMode) { }
 
-    internal MainWindow(string? shellPreferenceFile)
+    internal MainWindow(AutoStartManager autoStart, bool startMinimized = false)
     {
-        shellPreference = new WindowsShellPreference(shellPreferenceFile);
-        savedShells = shellPreference.Read();
+        this.autoStart = autoStart;
+        this.startMinimized = startMinimized;
         InitializeComponent();
-        DeviceTitle.Text = Environment.MachineName;
-        Strip.Replayed += DisplayMoment;
-        Strip.Pick += index => PublisherGrid.SelectedIndex = PublisherGrid.SelectedIndex == index ? -1 : index;
-        UpdatePublishers();
-        EditorChanged(this, null);
-    }
-
-    private static readonly string[] PageNames = ["Connect", "Resources", "Plugins", "Accounts", "Config", "Console"];
-
-    private void ToggleMenu(object sender, RoutedEventArgs e)
-    {
-        var menu = MenuButton.ContextMenu;
-        if (menu.IsOpen) { menu.IsOpen = false; return; }
-        menu.PlacementTarget = MenuButton;
-        menu.CustomPopupPlacementCallback = (_, target, _) =>
-            [new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(0, target.Height + 4),
-                System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)];
-        menu.IsOpen = true;
-    }
-
-    private void SetMenu(bool show) => MenuButton.ContextMenu.IsOpen = show;
-
-    private void WindowKey(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            ConnectNav.IsChecked = true;
-            adding = routes.Count > 0;
-            ArrangeStage();
-            ShowPage("Connect");
-            FocusTarget();
-        }
-        else if (e.Key == Key.Escape)
-        {
-            if (MenuButton.ContextMenu.IsOpen) SetMenu(false);
-            else if (OptionsPanel.Visibility == Visibility.Visible) ToggleOptions(this, e);
-            else if (LaunchMenu.IsOpen) ToggleTools(this, e);
-            else if (adding) ToggleLauncher(this, e);
-            else return;
-        }
-        else return;
-        e.Handled = true;
-    }
-
-    private static void Reveal(UIElement element)
-    {
-        if (!SystemParameters.ClientAreaAnimation) return;
-        element.BeginAnimation(OpacityProperty, new DoubleAnimation(.45, 1, TimeSpan.FromMilliseconds(145))
-        {
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-            FillBehavior = FillBehavior.Stop
-        });
-    }
-
-    private async void Navigate(object sender, RoutedEventArgs e)
-    {
-        var page = (string)((MenuItem)sender).Tag;
-        ShowPage(page);
-        if (page == "Plugins") await Perform(RefreshPluginView);
-    }
-
-    private async void TopNavClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is not RadioButton { Tag: string page }) return;
-        ShowPage(page);
-        if (page == "Plugins") await Perform(RefreshPluginView);
-    }
-
-    private void OpenConfigFromPlugins(object sender, RoutedEventArgs e) => ShowPage("Config");
-
-    private async void OpenPluginsFromConfig(object sender, RoutedEventArgs e)
-    {
-        ShowPage("Plugins");
-        await Perform(RefreshPluginView);
-    }
-
-    private void ShowPage(string selected)
-    {
-        foreach (var name in PageNames)
-            ((FrameworkElement)FindName(name + "Page")).Visibility = name == selected ? Visibility.Visible : Visibility.Collapsed;
-        SetMenu(false);
-        foreach (var item in MenuButton.ContextMenu.Items.OfType<MenuItem>())
-            item.IsChecked = Equals(item.Tag, selected);
-        if (TopNavBar is not null)
-        {
-            foreach (var tab in TopNavBar.Children.OfType<RadioButton>())
-                tab.IsChecked = Equals(tab.Tag, selected);
-        }
-        RefreshButton.Visibility = selected == "Connect" ? Visibility.Collapsed : Visibility.Visible;
-        if (selected != "Connect") LaunchMenu.IsOpen = false;
-        if (selected == "Resources") LoadShellPreferences();
-        if (selected != "Connect" && publishNotice) DismissNotice(this, new RoutedEventArgs());
-        FileBar.Visibility = selected == "Config" ? Visibility.Visible : Visibility.Collapsed;
-        if (selected == "Connect")
-        {
-            if (Launcher.Visibility == Visibility.Visible) Target.Focus();
-            else AddTarget.Focus();
-        }
-        PageScroll.ScrollToTop();
-        CheckLaunchButton.Content = "校验启动配置";
+        TargetList.ItemsSource = targets;
+        if (startMinimized)
+            WindowState = WindowState.Minimized;
+        SyncAutoStartUi();
+        UpdateServiceUi();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        Target.Focus();
         await Perform(async () =>
         {
-            CliVersion.Text = (await Checked(["--version"])).Output.Trim();
-            defaultConfig = Path.GetFullPath((await Checked(["config", "path"])).Output.TrimEnd('\r', '\n'));
-            await SelectConfig(defaultConfig);
+            var versionResult = await Checked(["--version"]);
+            CliVersion.Text = versionResult.Output.Trim();
+            var pathResult = await Checked(["config", "path"]);
+            configPath = Path.GetFullPath(pathResult.Output.TrimEnd('\r', '\n'));
+            LoadConfigFromDisk(initializeIfMissing: true);
         });
-        await Perform(RefreshIdentity);
-        await Perform(RefreshShellCapabilities);
+
+        if (targets.Count == 0 && !startMinimized)
+        {
+            AddressInput.Focus();
+        }
+        else if (startMinimized && targets.Count > 0 && serviceProcess is null)
+        {
+            StartBackgroundService();
+        }
     }
 
-    private Task<CliResult> ConfigCommand(string[] args, string? input = null)
-        => Checked(args, DefaultAwareConfig(config), input);
-
-    private string? DefaultAwareConfig(string? path) =>
-        WindowsShellPublication.SameLocalPath(path, defaultConfig) ? null : path;
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        closing = true;
+        updateDuringWindow.Cancel();
+        StopBackgroundServiceInternal();
+        StopLoginProcess();
+        cli.StopAll();
+    }
 
     private async Task<CliResult> Checked(string[] args, string? selected = null, string? input = null)
     {
@@ -167,24 +80,21 @@ public partial class MainWindow : Window
 
     private async Task Perform(Func<Task> action)
     {
-        if (closing)
-            return;
+        if (closing) return;
         if (busy)
         {
-            Notify("正在处理上一项配置或账号操作。");
+            Notify("正在处理上一项操作，请稍候。");
             return;
         }
         busy = true;
         try { await action(); }
-        catch (Exception error) { Notify(error.Message, true); }
+        catch (Exception error) { Notify(error.Message, error: true); }
         finally { busy = false; }
     }
 
     private void Notify(string message, bool error = false)
     {
-        if (closing)
-            return;
-        ResetNoticeActions();
+        if (closing) return;
         NoticeText.Text = message;
         var tone = error ? "Danger" : "Accent";
         var softTone = error ? "DangerSoft" : "AccentSoft";
@@ -198,472 +108,575 @@ public partial class MainWindow : Window
         PageScroll.ScrollToTop();
     }
 
-    private bool publishNotice;
-    private Action? noticePrimary;
-    private Action? noticeSecondary;
-
-    private void ResetNoticeActions()
-    {
-        publishNotice = false;
-        noticePrimary = noticeSecondary = null;
-        NoticeActions.Visibility = Visibility.Collapsed;
-    }
-
-    private void AskInNotice(string message, string action, Action primary,
-        string? alternative = null, Action? secondary = null, bool error = false)
-    {
-        if (closing || ConnectPage.Visibility != Visibility.Visible) return;
-        Notify(message, error);
-        publishNotice = true;
-        noticePrimary = primary;
-        noticeSecondary = secondary;
-        NoticePrimary.Content = action;
-        NoticeSecondary.Content = alternative;
-        NoticeSecondary.Visibility = secondary is null ? Visibility.Collapsed : Visibility.Visible;
-        NoticeActions.Visibility = Visibility.Visible;
-    }
-
-    private void RunNoticeAction(Action? action)
-    {
-        if (action is null || closing) return;
-        ResetNoticeActions();
-        Notice.Visibility = Visibility.Collapsed;
-        try { action(); }
-        catch (Exception error) { Notify(error.Message, true); }
-    }
-
-    private void ClickNoticePrimary(object sender, RoutedEventArgs e) => RunNoticeAction(noticePrimary);
-    private void ClickNoticeSecondary(object sender, RoutedEventArgs e) => RunNoticeAction(noticeSecondary);
-
     private void DismissNotice(object sender, RoutedEventArgs e)
+        => Notice.Visibility = Visibility.Collapsed;
+
+    private static void Open(string target)
+        => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+
+    private void LoadConfigFromDisk(bool initializeIfMissing)
     {
-        ResetNoticeActions();
-        Notice.Visibility = Visibility.Collapsed;
-    }
-
-    private bool Confirm(string title, string message, string action = "确定")
-        => new FormDialog(this, title, message, action).ShowDialog() == true;
-
-    private bool Unsaved => editorReady && TomlEditor.Text != editorBaseline;
-
-    private bool DiscardEdits()
-        => !Unsaved || Confirm("配置尚未保存", "继续会丢弃主配置编辑器里的修改。", "丢弃修改");
-
-    private async void ChooseConfig(object sender, RoutedEventArgs e)
-    {
-        if (busy || defaultConfig is null) return;
-        var dialog = new FormDialog(this, "更改配置", "发布进程会继续使用它启动时选择的文件。", "切换");
-        var path = dialog.TextField("TOML 文件路径", config ?? defaultConfig, picker: "file");
-        var useDefault = dialog.Check("使用默认配置路径");
-        if (dialog.ShowDialog() != true || !DiscardEdits())
-            return;
-        await Perform(async () =>
-        {
-            var value = useDefault.IsChecked == true ? defaultConfig : path.Text.Trim();
-            if (string.IsNullOrWhiteSpace(value) || !Path.IsPathFullyQualified(value))
-                throw new InvalidOperationException("请输入绝对配置路径。");
-            await SelectConfig(Path.GetFullPath(value));
-        });
-    }
-
-    private async Task SelectConfig(string path)
-    {
-        var read = (await Checked(["config", "read"], DefaultAwareConfig(path))).Json();
-        if (config is not null && !string.Equals(config, path, StringComparison.OrdinalIgnoreCase))
-            Target.Text = "";
-        config = path;
-        ClearPluginView();
-        CheckLaunchButton.Content = "校验启动配置";
-        ConfigPathText.Text = config;
-        SetEditor(read.ValueKind == JsonValueKind.Null ? null : read.GetString());
-        try { await RefreshTree(); }
-        catch
-        {
-            ClearTree();
-            throw;
-        }
-    }
-
-    private void SetEditor(string? content)
-    {
-        originalToml = content;
-        editorReady = true;
-        TomlEditor.Text = content ?? "";
-        editorBaseline = TomlEditor.Text;
-        EditorChanged(this, null);
-    }
-
-    private void EditorChanged(object sender, TextChangedEventArgs? e)
-    {
-        if (SaveButton is null || ConfigState is null)
-            return;
-        SaveButton.IsEnabled = editorReady && (Unsaved || originalToml is null);
-        if (RevertConfigButton is not null)
-            RevertConfigButton.IsEnabled = editorReady && Unsaved;
-        ConfigState.Text = !editorReady ? "尚未读取"
-            : Unsaved ? "有未保存修改"
-            : originalToml is null ? "新配置（未创建）" : "已同步";
-        if (ConfigBadge is not null)
-        {
-            var (bgKey, fgKey) = !editorReady ? ("AccentSoft", "Accent")
-                : Unsaved ? ("WaitingSoft", "Waiting")
-                : ("SuccessSoft", "Success");
-            ConfigBadge.Background = (System.Windows.Media.Brush)FindResource(bgKey);
-            ConfigBadge.BorderBrush = (System.Windows.Media.Brush)FindResource(fgKey);
-            ConfigState.Foreground = (System.Windows.Media.Brush)FindResource(fgKey);
-        }
-        if (ConfigStats is not null)
-        {
-            var text = TomlEditor.Text ?? "";
-            var lines = text.Length == 0 ? 0 : text.Split('\n').Length;
-            ConfigStats.Text = editorReady ? $"{lines} 行 · {text.Length} 字符" : "";
-        }
-    }
-
-    private void RevertConfig(object sender, RoutedEventArgs e)
-    {
-        if (!editorReady || !Unsaved) return;
-        TomlEditor.Text = editorBaseline;
-        EditorChanged(this, null);
-        Notify("已撤销未保存的配置修改。");
-    }
-
-    private async void Refresh(object sender, RoutedEventArgs e)
-    {
-        if (config is null || busy) return;
-        if (PluginsPage.Visibility == Visibility.Visible)
-        {
-            await Perform(RefreshPluginView);
-            return;
-        }
-        if (!DiscardEdits()) return;
-        await Perform(async () =>
-        {
-            await SelectConfig(config);
-            Notify("配置和资源已刷新。");
-        });
-        await Perform(RefreshIdentity);
-    }
-
-    private async Task RefreshIdentity()
-    {
-        var accounts = await cli.RunAsync(["auth", "list", "--json"]);
-        AccountRow[] identities = [];
-        if (!string.IsNullOrWhiteSpace(accounts.Output))
-        {
-            identities = accounts.Json().EnumerateArray().Select(row => new AccountRow(
-                row.Text("id") ?? "", row.Text("label") ?? "",
-                row.Text("status") ?? "")).ToArray();
-            AccountGrid.ItemsSource = identities;
-        }
+        if (configPath is null) return;
+        string content;
+        bool created = false;
+        if (initializeIfMissing)
+            (content, created) = ConfigStore.EnsureDefaultFile(configPath);
         else
-            accounts.RequireSuccess();
+            content = File.Exists(configPath) ? File.ReadAllText(configPath) : "";
 
-        var trust = await Checked(["trust", "list"]);
-        var trusted = trust.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Split(' ', 2))
-            .Where(parts => parts.Length == 2)
-            .Select(parts => new TrustRow(parts[0], parts[1])).ToArray();
-        TrustGrid.ItemsSource = trusted;
-        accounts.RequireSuccess();
-        existingShellIdentity = existingShellIdentity == true || identities.Length != 0 || trusted.Length != 0;
-    }
+        var parsedTargets = ConfigStore.ReadTargets(content);
+        var mounts = ConfigStore.ReadMountNames(content);
+        var statusByAddress = targets.ToDictionary(t => t.Address, t => (t.Status, t.State), StringComparer.OrdinalIgnoreCase);
 
-    private void ClearTree()
-    {
-        revision = null;
-        hosts.Clear();
-        Target.ItemsSource = null;
-        MountGrid.ItemsSource = null;
-        ResourceGrid.ItemsSource = null;
-        ConfigSources.Text = "";
-        freshDefaultShellProfile = false;
-    }
-
-    private async Task RefreshTree()
-    {
-        var tree = (await ConfigCommand(["config", "tree"])).Json();
-        revision = tree.Text("revision");
-        var text = Target.Text;
-        hosts.Clear();
-        var mounts = new List<MountRow>();
-        mounts.AddRange(tree.Rows("shared").Select(row => ReadMount(row, null)));
-        foreach (var host in tree.Rows("hosts"))
+        targets.Clear();
+        foreach (var address in parsedTargets)
         {
-            var target = host.Text("target") ?? "";
-            hosts.Add(new HostRow(target, host.Text("alias")));
-            mounts.AddRange(host.Rows("mounts").Select(row => ReadMount(row, target)));
+            var row = new TargetRow(address);
+            if (statusByAddress.TryGetValue(address, out var prev) && serviceProcess is not null)
+                row.SetState(prev.State, prev.Status, Resources);
+            else
+                row.SetState(TargetConnectionState.Stopped, "未运行", Resources);
+            targets.Add(row);
         }
-        UpdateTargets();
-        Target.Text = UseInput.IsChecked != true && string.IsNullOrWhiteSpace(text)
-            ? hosts.FirstOrDefault(host => host.Target == tree.Text("primary"))?.Preferred ?? ""
-            : text;
-        MountGrid.ItemsSource = mounts;
-        ResourceGrid.ItemsSource = tree.Rows("resources").Select(row => new ResourceRow(
-            row.Text("path") ?? "",
-            row.Text("transport") ?? row.Text("kind") ?? "",
-            row.Text("source") ?? "",
-            row.TryGetProperty("registered", out var registered) ? registered.ValueKind == JsonValueKind.True : null)).ToArray();
-        FilterResources(this, null);
-        ConfigSources.Text = string.Join(Environment.NewLine, tree.Rows("sources").Select(row => row.GetString()));
-        freshDefaultShellProfile = WindowsShellPublication.IsFreshDefault(
-            originalToml, tree.TryGetProperty("sources", out var sources) ? sources : default, config, defaultConfig);
-        if (tree.TryGetProperty("unavailable", out var unavailable) && unavailable.GetInt32() > 0)
-            Notify($"有 {unavailable.GetInt32()} 个导入源无法读取。");
+
+        RefreshTargetListVisibility();
+        var mountSummary = mounts.Length > 0 ? string.Join(", ", mounts) : "无";
+        ConfigSummaryText.Text = $"mounts: {mountSummary}  ·  {configPath}";
+        ConfigSummaryText.ToolTip = configPath;
+        OpenConfigButton.ToolTip = $"打开配置文件：{configPath}";
+
+        if (created)
+            AppendLog($"[config] 已生成默认 Windows 配置（含 /powershell, /cmd）：{configPath}");
     }
 
-    private void FilterResources(object sender, TextChangedEventArgs? e)
+    private void RefreshTargetListVisibility()
     {
-        var query = ResourceFilter?.Text.Trim() ?? "";
-        bool Matches(string value) => value.Contains(query, StringComparison.OrdinalIgnoreCase);
-
-        if (MountGrid?.ItemsSource is { } mounts)
-            CollectionViewSource.GetDefaultView(mounts).Filter = query.Length == 0 ? null
-                : item => item is MountRow mount && (Matches(mount.Path) || Matches(mount.Scope)
-                    || Matches(mount.Source) || Matches(mount.SourceFile ?? ""));
-        if (ResourceGrid?.ItemsSource is { } resources)
-            CollectionViewSource.GetDefaultView(resources).Filter = query.Length == 0 ? null
-                : item => item is ResourceRow resource && (Matches(resource.Path)
-                    || Matches(resource.Type) || Matches(resource.Source));
+        bool hasTargets = targets.Count > 0;
+        EmptyAddressPrompt.Visibility = hasTargets ? Visibility.Collapsed : Visibility.Visible;
+        TargetList.Visibility = hasTargets ? Visibility.Visible : Visibility.Collapsed;
+        TargetCountText.Text = hasTargets ? $"({targets.Count})" : "";
     }
 
-    private static MountRow ReadMount(JsonElement row, string? host)
-        => new(row.Text("path") ?? "", row.Text("key") ?? "", row.Text("source") ?? "",
-            row.Text("mode") ?? "", row.Text("source_file"), host,
-            row.TryGetProperty("editable", out var editable) && editable.GetBoolean());
-
-    private async void SaveConfig(object sender, RoutedEventArgs e)
-        => await Perform(async () =>
-        {
-            var contents = TomlEditor.Text;
-            await ConfigCommand(["config", "save"], JsonSerializer.Serialize(new { original = originalToml, contents }));
-            originalToml = contents;
-            editorBaseline = contents;
-            EditorChanged(this, null);
-            await RefreshTree();
-            Notify("配置已保存并校验。");
-        });
-
-    private async void ValidateConfig(object sender, RoutedEventArgs e)
-        => await Perform(async () =>
-        {
-            var result = (await ConfigCommand(["config", "validate"])).Json();
-            Notify($"磁盘配置校验通过，读取了 {result.Rows("sources").Count()} 个配置文件。");
-        });
-
-    private async void DiscoverConfig(object sender, RoutedEventArgs e)
-        => await Perform(async () =>
-        {
-            var scanned = (await ConfigCommand(["config", "scan"])).Json();
-            var dialog = new FormDialog(this, "发现本地 MCP 配置",
-                "选择要导入的来源。生成的 TOML 会先显示在预览中。", "生成预览");
-            var choices = new List<(string Path, CheckBox Check)>();
-            foreach (var row in scanned.EnumerateArray())
-            {
-                var path = row.Text("path") ?? "";
-                var error = row.Text("error");
-                var check = dialog.Check($"{row.Text("name")} · {row.GetProperty("servers").GetInt32()} 个服务");
-                check.ToolTip = error ?? path;
-                check.IsEnabled = error is null;
-                choices.Add((path, check));
-            }
-            var extra = dialog.TextField("其他配置文件（可选）", picker: "file");
-            var mount = dialog.Check("挂载导入的 MCP 资源");
-            if (dialog.ShowDialog() != true) return;
-            var selected = choices.Where(choice => choice.Check.IsChecked == true).Select(choice => choice.Path).ToList();
-            if (!string.IsNullOrWhiteSpace(extra.Text))
-                selected.Add(extra.Text.Trim());
-            if (selected.Count == 0)
-                throw new InvalidOperationException("请选择至少一个来源。");
-            var args = new List<string> { "config", "generate" };
-            foreach (var path in selected) args.AddRange(["--source", path]);
-            if (mount.IsChecked == true) args.Add("--mount");
-            var preview = new FormDialog(this, "配置预览", "可以复制所需的 TOML 片段，或将预览用作主配置草稿。", "替换编辑器草稿");
-            var content = preview.TextField("生成的 TOML", (await ConfigCommand(args.ToArray())).Output, multiline: true);
-            content.IsReadOnly = true;
-            if (preview.ShowDialog() == true && DiscardEdits())
-                TomlEditor.Text = content.Text;
-        });
-
-    private async void OpenConfigFolder(object sender, RoutedEventArgs e)
-        => await Perform(() =>
-        {
-            var directory = config is null ? null : Path.GetDirectoryName(config);
-            if (directory is null || !Directory.Exists(directory))
-                throw new InvalidOperationException("配置目录尚未创建。");
-            Open(directory);
-            return Task.CompletedTask;
-        });
-
-    private async void AddMount(object sender, RoutedEventArgs e) => await Perform(() => ChangeMount(null));
-
-    private async void EditMount(object sender, RoutedEventArgs e)
-        => await Perform(() => ChangeMount(SelectedMount()));
-
-    private MountRow SelectedMount()
+    private void ReloadConfig(object sender, RoutedEventArgs e)
     {
-        if (MountGrid.SelectedItem is not MountRow row)
-            throw new InvalidOperationException("请先选择一条挂载。");
-        if (!row.Editable)
-            throw new InvalidOperationException("该挂载来自配置片段或导入源，请编辑其来源。");
-        return row;
-    }
-
-    private void CanEditTree()
-    {
-        if (Unsaved)
-            throw new InvalidOperationException("请先保存或放弃主配置编辑器里的修改。");
-        if (revision is null)
-            throw new InvalidOperationException("请先修复配置并刷新资源。");
-    }
-
-    private async Task ChangeMount(MountRow? row)
-    {
-        CanEditTree();
-        var dialog = new FormDialog(this, row is null ? "添加挂载" : "编辑挂载", "来源可填写文件、文件夹、resource:/名称，或留空以创建虚拟目录。");
-        var choices = new[] { "所有目标" }.Concat(hosts.Select(host => host.Target)).ToArray();
-        var scope = dialog.Choices("作用范围", choices, row?.Host is { } host ? Array.IndexOf(choices, host) : 0);
-        scope.IsEnabled = row is null;
-        var path = dialog.TextField("挂载路径", row?.Path ?? "/");
-        var source = dialog.TextField("来源", row?.Source ?? "", picker: "both");
-        var available = (ResourceGrid.ItemsSource as IEnumerable<ResourceRow> ?? [])
-            .Where(resource => resource.MountSource is not null)
-            .OrderBy(resource => resource.Path, StringComparer.Ordinal)
-            .ToArray();
-        if (available.Length == 0)
+        if (configPath is null) return;
+        try
         {
-            dialog.Choices("从本地资源选择", new[] { "暂无可选资源，可直接填写来源" }).IsEnabled = false;
+            LoadConfigFromDisk(initializeIfMissing: true);
+            Notify("已从配置文件重新加载。");
         }
-        else
-        {
-            var picker = dialog.Choices("从本地资源选择", available, index: -1);
-            picker.DisplayMemberPath = nameof(ResourceRow.Display);
-            picker.SelectionChanged += (_, _) =>
-            {
-                if (picker.SelectedItem is ResourceRow { MountSource: { } picked })
-                    source.Text = picked;
-            };
-            source.TextChanged += (_, _) =>
-            {
-                if (picker.SelectedItem is ResourceRow selected && source.Text != selected.MountSource)
-                    picker.SelectedIndex = -1;
-            };
-        }
-        var mode = dialog.TextField("权限（八进制）", row?.Mode ?? "0555");
-        if (dialog.ShowDialog() != true) return;
-        await WriteTree("mount", new
-        {
-            revision,
-            host = row?.Host ?? (scope.SelectedIndex > 0 ? (string)scope.SelectedItem : null),
-            previous = row?.Key,
-            path = path.Text.Trim(),
-            source = source.Text,
-            mode = mode.Text.Trim(),
-        });
+        catch (Exception error) { Notify(error.Message, error: true); }
     }
 
-    private async void RemoveMount(object sender, RoutedEventArgs e)
-        => await Perform(async () =>
-        {
-            var row = SelectedMount();
-            CanEditTree();
-            if (Confirm("移除挂载", $"移除 {row.Scope} 中的 {row.Path}。", "移除"))
-                await WriteTree("mount", new { revision, host = row.Host, previous = row.Key });
-        });
-
-    private async void AddResource(object sender, RoutedEventArgs e)
-        => await Perform(async () =>
-        {
-            CanEditTree();
-            var dialog = new FormDialog(this, "添加 MCP 资源", "发布此资源前，请按需要将它添加到挂载。");
-            var path = dialog.TextField("资源名称", "/");
-            var transport = dialog.Choices("传输方式", new[] { "HTTP", "stdio" });
-            var source = dialog.TextField("服务器 URL 或可执行文件", picker: "file");
-            var args = dialog.TextField("stdio 参数（每行一个）", multiline: true);
-            if (dialog.ShowDialog() != true) return;
-            await WriteTree("resource", new
-            {
-                revision,
-                path = path.Text.Trim(),
-                transport = transport.SelectedIndex == 0 ? "http" : "stdio",
-                source = source.Text,
-                args = transport.SelectedIndex == 0 ? [] : Arguments(args.Text),
-            });
-        });
-
-    private async Task WriteTree(string action, object request)
+    private void AddressInputKeyDown(object sender, KeyEventArgs e)
     {
-        await ConfigCommand(["config", action], JsonSerializer.Serialize(request));
-        await SelectConfig(config!);
-        Notify("资源配置已更新。");
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        AddAddresses(sender, e);
     }
 
-    private static void Open(string path)
-        => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-
-    private void OnClosing(object? sender, CancelEventArgs e)
+    private void AddAddresses(object sender, RoutedEventArgs e)
     {
-        if (!DiscardEdits() || ((publishers.Count > 0 || loginJob is not null || command is not null)
-            && !Confirm("退出 SSMCP", "退出会停止此窗口启动的发布、登录和命令进程。", "停止并退出")))
+        if (configPath is null)
         {
-            e.Cancel = true;
+            Notify("配置文件路径尚未就绪。", error: true);
             return;
         }
         try
         {
-            cli.StopAll();
-            closing = true;
-            updateDuringWindow.Cancel();
+            var incoming = ConfigStore.ParseAddressInput(AddressInput.Text);
+            if (incoming.Length == 0)
+            {
+                AddressInput.Focus();
+                Notify("请输入至少一个连接地址（例如 user@ssmcp.lmm.best）。", error: true);
+                return;
+            }
+
+            var existingContent = File.Exists(configPath) ? File.ReadAllText(configPath) : null;
+            var merged = ConfigStore.ReadTargets(existingContent).ToList();
+            int added = 0;
+            foreach (var addr in incoming)
+            {
+                if (!merged.Contains(addr, StringComparer.OrdinalIgnoreCase))
+                {
+                    merged.Add(addr);
+                    added++;
+                }
+            }
+
+            var updated = ConfigStore.WriteTargets(existingContent, merged);
+            ConfigStore.WriteAtomic(configPath, updated);
+            AddressInput.Clear();
+            LoadConfigFromDisk(initializeIfMissing: false);
+
+            if (added == 0)
+            {
+                Notify("输入的连接地址已存在于配置文件中。");
+                return;
+            }
+
+            AppendLog($"[config] 已写入 {added} 个连接地址到 {configPath}");
+            if (serviceProcess is not null)
+            {
+                RestartBackgroundService();
+                Notify($"已添加 {added} 个连接地址并重启后台服务。");
+            }
+            else
+            {
+                Notify($"已添加 {added} 个连接地址到配置文件。");
+            }
+        }
+        catch (Exception error) { Notify(error.Message, error: true); }
+    }
+
+    private void RemoveTarget(object sender, RoutedEventArgs e)
+    {
+        if (configPath is null || sender is not Button { Tag: string address }) return;
+        try
+        {
+            var existingContent = File.Exists(configPath) ? File.ReadAllText(configPath) : null;
+            var remaining = ConfigStore.ReadTargets(existingContent)
+                .Where(item => !string.Equals(item, address, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var updated = ConfigStore.WriteTargets(existingContent, remaining);
+            ConfigStore.WriteAtomic(configPath, updated);
+            LoadConfigFromDisk(initializeIfMissing: false);
+            AppendLog($"[config] 已移除连接地址：{address}");
+
+            if (serviceProcess is not null)
+            {
+                if (targets.Count == 0)
+                {
+                    StopBackgroundServiceInternal();
+                    Notify("已移除最后一个连接地址，后台服务已停止。");
+                }
+                else
+                {
+                    RestartBackgroundService();
+                }
+            }
+        }
+        catch (Exception error) { Notify(error.Message, error: true); }
+    }
+
+    private void OpenConfigFile(object sender, RoutedEventArgs e)
+    {
+        if (configPath is null) return;
+        try
+        {
+            ConfigStore.EnsureDefaultFile(configPath);
+            Open(configPath);
+        }
+        catch (Exception error) { Notify($"无法打开配置文件：{error.Message}", error: true); }
+    }
+
+    private void OpenConfigFolder(object sender, RoutedEventArgs e)
+    {
+        if (configPath is null) return;
+        try
+        {
+            ConfigStore.EnsureDefaultFile(configPath);
+            var folder = Path.GetDirectoryName(configPath);
+            if (!string.IsNullOrEmpty(folder))
+                Open(folder);
+        }
+        catch (Exception error) { Notify($"无法打开目录：{error.Message}", error: true); }
+    }
+
+    // --- Background Service Control ---
+
+    private void ToggleService(object sender, RoutedEventArgs e)
+    {
+        bool wantRun = ServiceToggle.IsChecked == true;
+        if (wantRun)
+        {
+            // If user typed addresses without clicking "添加", commit them to config.toml first.
+            if (!string.IsNullOrWhiteSpace(AddressInput.Text))
+                AddAddresses(sender, e);
+
+            if (targets.Count == 0)
+            {
+                ServiceToggle.IsChecked = false;
+                AddressInput.Focus();
+                Notify("请先填写至少一个连接地址，再启动后台服务。", error: true);
+                return;
+            }
+            StartBackgroundService();
+        }
+        else
+        {
+            StopBackgroundServiceInternal();
+        }
+    }
+
+    private void RestartBackgroundService()
+    {
+        StopBackgroundServiceInternal();
+        if (targets.Count > 0)
+            StartBackgroundService();
+    }
+
+    private void StartBackgroundService()
+    {
+        if (serviceProcess is not null || closing) return;
+        try
+        {
+            serviceStopping = false;
+            var process = cli.Start(["--background"]);
+            serviceProcess = process;
+            foreach (var row in targets)
+                row.SetState(TargetConnectionState.Connecting, "连接中…", Resources);
+            UpdateServiceUi();
+            AppendLog($"[service] 已启动后台服务 (PID {process.Id}) · 目标数: {targets.Count}");
+            _ = MonitorBackgroundServiceAsync(process);
         }
         catch (Exception error)
         {
-            e.Cancel = true;
-            Notify(error.Message, true);
+            serviceProcess = null;
+            UpdateServiceUi();
+            Notify($"无法启动后台服务：{error.Message}", error: true);
         }
     }
-}
 
-internal sealed record HostRow(string Target, string? Alias)
-{
-    public string Preferred => string.IsNullOrWhiteSpace(Alias) ? Target : Alias;
-}
-
-internal sealed record MountRow(string Path, string Key, string Source, string Mode, string? SourceFile, string? Host, bool Editable)
-{
-    public string Scope => Host ?? "所有目标";
-}
-internal sealed record ResourceRow(string Path, string Type, string Source, bool? Registered)
-{
-    public string Display => $"{Path}  ·  {Type}";
-    public string? MountSource
+    private async Task MonitorBackgroundServiceAsync(Process process)
     {
-        get
+        var result = await cli.ReadAsync(
+            process,
+            input: null,
+            log: line => Dispatcher.InvokeAsync(() => AppendLog(line)),
+            onEvent: ev => Dispatcher.InvokeAsync(() => HandleServiceEvent(ev.Clone())),
+            captureOutput: false);
+
+        if (closing) return;
+        if (ReferenceEquals(serviceProcess, process))
         {
-            if (Path.Length < 2 || !Path.StartsWith('/') || Path.Any(char.IsControl))
-                return null;
-            // For registered MCP resources, use their logical name rather than
-            // exposing the URL, executable, or personal headers as a file path.
-            if (Registered != false && Type is "http" or "stdio")
-                return $"resource:{Path}";
-            // config tree's local file/folder rows are derived from configured
-            // filesystem mounts, not registered resource names. Reuse the source
-            // exactly so relative paths keep the selected config's resolution.
-            if (Registered == false && Type is "file" or "directory" &&
-                !string.IsNullOrWhiteSpace(Source) && !Source.Contains('\0'))
-                return Source;
-            return null;
+            serviceProcess = null;
+            foreach (var row in targets)
+                row.SetState(TargetConnectionState.Stopped, "未运行", Resources);
+            UpdateServiceUi();
+            if (!serviceStopping)
+            {
+                var reason = string.IsNullOrWhiteSpace(result.Errors) ? $"退出码 {result.ExitCode}" : result.Errors.Trim().Split('\n')[0];
+                AppendLog($"[service] 后台服务已退出：{reason}");
+                Notify($"后台服务已停止：{reason}", error: result.ExitCode != 0);
+            }
+            else
+            {
+                AppendLog("[service] 后台服务已手动停止。");
+            }
         }
     }
-}
-internal sealed record TrustRow(string Authority, string Fingerprint);
-internal sealed record AccountRow(string Id, string Target, string RawStatus)
-{
-    public string Status => RawStatus switch
+
+    private void StopBackgroundServiceInternal()
     {
-        "saved" => "已授权",
-        "refresh_required" => "待刷新",
-        "logged_out" => "已登出",
-        "unreadable" => "无法读取",
-        _ => RawStatus,
-    };
+        var process = serviceProcess;
+        serviceStopping = true;
+        serviceProcess = null;
+        if (process is not null)
+            Cli.Stop(process);
+        foreach (var row in targets)
+            row.SetState(TargetConnectionState.Stopped, "未运行", Resources);
+        UpdateServiceUi();
+    }
+
+    private void HandleServiceEvent(JsonElement ev)
+    {
+        var kind = ev.Text("event") ?? ev.Text("kind") ?? "";
+        var target = ev.Text("target") ?? ev.Text("destination") ?? ev.Text("host");
+        if (string.IsNullOrWhiteSpace(kind)) return;
+
+        TargetRow? row = target is null
+            ? null
+            : targets.FirstOrDefault(t => string.Equals(t.Address, target, StringComparison.OrdinalIgnoreCase));
+
+        switch (kind)
+        {
+            case "connected" or "online" or "published":
+                if (row is not null) row.SetState(TargetConnectionState.Online, "在线", Resources);
+                else foreach (var t in targets) t.SetState(TargetConnectionState.Online, "在线", Resources);
+                break;
+            case "retrying" or "disconnected" or "reconnecting":
+                if (row is not null) row.SetState(TargetConnectionState.Retrying, "重连中…", Resources);
+                break;
+            case "connecting" or "starting":
+                if (row is not null) row.SetState(TargetConnectionState.Connecting, "连接中…", Resources);
+                break;
+        }
+        UpdateServiceUi();
+    }
+
+    private void UpdateServiceUi()
+    {
+        bool running = serviceProcess is not null;
+        ServiceToggle.IsChecked = running;
+        if (!running)
+        {
+            ServiceDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Muted");
+            ServiceStatusText.Text = "已停止";
+            ProcessInfo.Text = "";
+            return;
+        }
+
+        int online = targets.Count(t => t.State == TargetConnectionState.Online);
+        int retrying = targets.Count(t => t.State == TargetConnectionState.Retrying);
+        var pid = SafePid(serviceProcess);
+        if (online > 0 && retrying == 0)
+            ServiceDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Success");
+        else
+            ServiceDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Waiting");
+
+        ServiceStatusText.Text = online > 0
+            ? $"运行中 · {online}/{targets.Count} 在线 · PID {pid}"
+            : $"运行中 · 连接 {targets.Count} 个目标 · PID {pid}";
+        ProcessInfo.Text = $"PID {pid}";
+    }
+
+    private static string SafePid(Process? process)
+    {
+        if (process is null) return "—";
+        try { return process.Id.ToString(); }
+        catch { return "—"; }
+    }
+
+    // --- Start on Boot (AutoStart) ---
+
+    private void SyncAutoStartUi()
+    {
+        bool enabled = autoStart.IsEnabled();
+        AutoStartToggle.IsChecked = enabled;
+        AutoStartStatusText.Text = enabled
+            ? "已开启 · 登录 Windows 时自动在后台运行"
+            : "已关闭";
+    }
+
+    private void ToggleAutoStart(object sender, RoutedEventArgs e)
+    {
+        bool want = AutoStartToggle.IsChecked == true;
+        try
+        {
+            autoStart.SetEnabled(want);
+            SyncAutoStartUi();
+            AppendLog(want ? "[autostart] 已开启开机自启动。" : "[autostart] 已关闭开机自启动。");
+        }
+        catch (Exception error)
+        {
+            SyncAutoStartUi();
+            Notify($"设置开机自启动失败：{error.Message}", error: true);
+        }
+    }
+
+    // --- Per-Target Authorization (OAuth / TLS Trust) ---
+
+    private async void AuthorizeTarget(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string address }) return;
+        StopLoginProcess();
+        try
+        {
+            var process = cli.Start(["login", address]);
+            loginProcess = process;
+            AppendLog($"[auth] 开始授权：{address}");
+            Notify($"正在为 {address} 执行授权…");
+
+            var result = await cli.ReadAsync(
+                process,
+                input: null,
+                log: line => Dispatcher.InvokeAsync(() => AppendLog(line)),
+                onEvent: ev => Dispatcher.InvokeAsync(() => HandleAuthEvent(address, ev.Clone())),
+                captureOutput: false);
+
+            if (closing) return;
+            if (ReferenceEquals(loginProcess, process))
+            {
+                loginProcess = null;
+                HideAuthBanner();
+                if (result.ExitCode == 0)
+                    Notify($"{address} 授权完成。");
+                else if (!string.IsNullOrWhiteSpace(result.Errors))
+                    Notify($"{address} 授权失败：{result.Errors.Trim().Split('\n')[0]}", error: true);
+            }
+        }
+        catch (Exception error)
+        {
+            loginProcess = null;
+            HideAuthBanner();
+            Notify($"无法启动授权：{error.Message}", error: true);
+        }
+    }
+
+    private void HandleAuthEvent(string target, JsonElement ev)
+    {
+        var kind = ev.Text("event") ?? ev.Text("kind") ?? "";
+        var url = ev.Text("verification_uri_complete") ?? ev.Text("verification_uri") ?? ev.Text("url");
+        var code = ev.Text("user_code") ?? ev.Text("code");
+        var fingerprint = ev.Text("fingerprint") ?? ev.Text("sha256");
+        var authority = ev.Text("authority") ?? ev.Text("host") ?? target;
+
+        if (kind.Contains("trust", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(fingerprint))
+        {
+            activeAuth = new AuthState(target, authority, fingerprint, null, null);
+            AuthorizationTitle.Text = $"首次连接 {authority} · 核对 TLS 指纹";
+            AuthorizationDetail.Text = $"SHA-256: {fingerprint}";
+            ReviewTrustButton.Visibility = Visibility.Visible;
+            CopyLinkButton.Visibility = Visibility.Collapsed;
+            CopyCodeButton.Visibility = Visibility.Collapsed;
+            OpenDeviceButton.Visibility = Visibility.Collapsed;
+            AuthorizationBanner.Visibility = Visibility.Visible;
+            PageScroll.ScrollToTop();
+        }
+        else if (!string.IsNullOrWhiteSpace(url) || !string.IsNullOrWhiteSpace(code))
+        {
+            activeAuth = new AuthState(target, authority, null, url, code);
+            AuthorizationTitle.Text = $"授权登录 · {target}";
+            AuthorizationDetail.Text = string.Join("\n", new[]
+            {
+                string.IsNullOrWhiteSpace(code) ? null : $"设备码：{code}",
+                string.IsNullOrWhiteSpace(url) ? null : $"链接：{url}",
+            }.Where(x => x is not null));
+            ReviewTrustButton.Visibility = Visibility.Collapsed;
+            CopyLinkButton.Visibility = string.IsNullOrWhiteSpace(url) ? Visibility.Collapsed : Visibility.Visible;
+            CopyCodeButton.Visibility = string.IsNullOrWhiteSpace(code) ? Visibility.Collapsed : Visibility.Visible;
+            OpenDeviceButton.Visibility = string.IsNullOrWhiteSpace(url) ? Visibility.Collapsed : Visibility.Visible;
+            AuthorizationBanner.Visibility = Visibility.Visible;
+            PageScroll.ScrollToTop();
+        }
+    }
+
+    private async void ReviewTrust(object sender, RoutedEventArgs e)
+    {
+        if (activeAuth?.Fingerprint is null) return;
+        var auth = activeAuth;
+        var dialog = new FormDialog(this, "核对服务器 TLS 指纹",
+            $"服务器：{auth.Authority}\nSHA-256：{auth.Fingerprint}\n\n确认信任此服务器吗？", "信任并保存");
+        if (dialog.ShowDialog() != true) return;
+        await Perform(async () =>
+        {
+            await Checked(["trust", "add", auth.Authority, auth.Fingerprint]);
+            HideAuthBanner();
+            Notify($"已信任 {auth.Authority}，请重新点击授权或启动后台服务。");
+        });
+    }
+
+    private void CopyLink(object sender, RoutedEventArgs e)
+    {
+        if (activeAuth?.Url is { } url)
+        {
+            Clipboard.SetText(url);
+            Notify("已复制授权链接。");
+        }
+    }
+
+    private void CopyCode(object sender, RoutedEventArgs e)
+    {
+        if (activeAuth?.Code is { } code)
+        {
+            Clipboard.SetText(code);
+            Notify("已复制设备码。");
+        }
+    }
+
+    private void OpenDevice(object sender, RoutedEventArgs e)
+    {
+        if (activeAuth?.Url is { } url)
+            Open(url);
+    }
+
+    private void CancelAuthorization(object sender, RoutedEventArgs e)
+    {
+        StopLoginProcess();
+        HideAuthBanner();
+    }
+
+    private void StopLoginProcess()
+    {
+        var proc = loginProcess;
+        loginProcess = null;
+        if (proc is not null)
+            Cli.Stop(proc);
+    }
+
+    private void HideAuthBanner()
+    {
+        activeAuth = null;
+        AuthorizationBanner.Visibility = Visibility.Collapsed;
+    }
+
+    // --- Live Log Drawer ---
+
+    private void ToggleJournal(object sender, RoutedEventArgs e)
+    {
+        journalOpen = !journalOpen;
+        Activity.Visibility = journalOpen ? Visibility.Visible : Visibility.Collapsed;
+        ClearLogButton.Visibility = journalOpen ? Visibility.Visible : Visibility.Collapsed;
+        LogArrow.Data = Geometry.Parse(journalOpen ? "M5 7 L10 12 15 7" : "M7 5 L12 10 7 15");
+    }
+
+    private void ClearActivity(object sender, RoutedEventArgs e)
+    {
+        logLines.Clear();
+        Activity.Clear();
+    }
+
+    private void AppendLog(string line)
+    {
+        if (closing) return;
+        logLines.Enqueue(line);
+        while (logLines.Count > 240)
+            logLines.Dequeue();
+        Activity.Text = string.Join(Environment.NewLine, logLines);
+        Activity.ScrollToEnd();
+    }
+
+    private sealed record AuthState(string Target, string Authority, string? Fingerprint, string? Url, string? Code);
+}
+
+internal enum TargetConnectionState
+{
+    Stopped,
+    Connecting,
+    Online,
+    Retrying,
+}
+
+internal sealed class TargetRow(string address) : INotifyPropertyChanged
+{
+    private string status = "未运行";
+    private TargetConnectionState state = TargetConnectionState.Stopped;
+    private Brush dotBrush = Brushes.Gray;
+
+    public string Address { get; } = address;
+
+    public string Status
+    {
+        get => status;
+        private set { if (status != value) { status = value; OnChanged(nameof(Status)); } }
+    }
+
+    public TargetConnectionState State => state;
+
+    public Brush DotBrush
+    {
+        get => dotBrush;
+        private set { if (!Equals(dotBrush, value)) { dotBrush = value; OnChanged(nameof(DotBrush)); } }
+    }
+
+    public void SetState(TargetConnectionState nextState, string nextStatus, ResourceDictionary resources)
+    {
+        state = nextState;
+        Status = nextStatus;
+        var key = nextState switch
+        {
+            TargetConnectionState.Online => "Success",
+            TargetConnectionState.Connecting or TargetConnectionState.Retrying => "Waiting",
+            _ => "Muted",
+        };
+        if (Application.Current?.TryFindResource(key) is Brush appBrush)
+            DotBrush = appBrush;
+        else if (resources[key] is Brush localBrush)
+            DotBrush = localBrush;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

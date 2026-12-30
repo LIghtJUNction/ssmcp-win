@@ -97,7 +97,10 @@ try {
         Write-Host 'Interactive Finish: checked by default and launched the installed SSMCP GUI.'
     }
 } catch {
-    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 100 | Write-Host }
+    if (Test-Path -LiteralPath $log) {
+        Select-String -LiteralPath $log -Pattern 'Return value 3|WixCloseApplications|FilesInUse|Error 2|1603' -Context 2,2 | Select-Object -Last 20 | Write-Host
+        Get-Content -LiteralPath $log -Tail 60 | Write-Host
+    }
     throw
 } finally {
     Get-InstalledApp | Stop-Process -Force -ErrorAction SilentlyContinue

@@ -8,7 +8,7 @@ internal sealed class FormDialog : Window
     private readonly StackPanel fields = new();
     private readonly Button accept;
 
-    public FormDialog(Window owner, string title, string description, string acceptText = "确定")
+    public FormDialog(Window owner, string title, string description, string acceptText = "确定", string cancelText = "取消")
     {
         Owner = owner;
         Title = title;
@@ -35,7 +35,7 @@ internal sealed class FormDialog : Window
         accept.SetResourceReference(StyleProperty, "Primary");
         accept.Click += (_, _) => DialogResult = true;
         buttons.Children.Add(accept);
-        var cancel = new Button { Content = "取消", IsCancel = true, MinWidth = 82, Margin = new Thickness(0) };
+        var cancel = new Button { Content = cancelText, IsCancel = true, MinWidth = 82, Margin = new Thickness(0) };
         cancel.SetResourceReference(StyleProperty, "Action");
         buttons.Children.Add(cancel);
         footer.Child = buttons;

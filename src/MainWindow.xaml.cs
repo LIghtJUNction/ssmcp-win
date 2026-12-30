@@ -60,6 +60,16 @@ public partial class MainWindow : Window
         {
             StartBackgroundService();
         }
+
+        if (!startMinimized)
+            TriggerStartupUpdateCheck();
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        if (WindowState != WindowState.Minimized && configPath is not null)
+            TriggerStartupUpdateCheck();
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)
@@ -265,7 +275,16 @@ public partial class MainWindow : Window
         try
         {
             ConfigStore.EnsureDefaultFile(configPath);
-            Open(configPath);
+            try
+            {
+                Open(configPath);
+            }
+            catch (Win32Exception)
+            {
+                var notepad = new ProcessStartInfo("notepad.exe") { UseShellExecute = true };
+                notepad.ArgumentList.Add(configPath);
+                Process.Start(notepad);
+            }
         }
         catch (Exception error) { Notify($"无法打开配置文件：{error.Message}", error: true); }
     }
@@ -381,15 +400,29 @@ public partial class MainWindow : Window
 
     private void HandleServiceEvent(JsonElement ev)
     {
-        var kind = ev.Text("event") ?? ev.Text("kind") ?? "";
-        var target = ev.Text("target") ?? ev.Text("destination") ?? ev.Text("host");
-        if (string.IsNullOrWhiteSpace(kind)) return;
+        var type = ev.Text("type") ?? ev.Text("event") ?? ev.Text("kind") ?? "";
+        var state = ev.Text("state") ?? "";
+        var target = ev.Text("target") ?? ev.Text("destination") ?? ev.Text("host") ?? ev.Text("relay");
+        if (string.IsNullOrWhiteSpace(type)) return;
+
+        if (string.Equals(type, "trust", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "device_authorization", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "mobile_authorization", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "browser_authorization", StringComparison.OrdinalIgnoreCase))
+        {
+            HandleAuthEvent(target ?? targets.FirstOrDefault()?.Address ?? "", ev);
+            return;
+        }
+
+        var effectiveState = string.Equals(type, "publisher", StringComparison.OrdinalIgnoreCase)
+            ? state
+            : type;
 
         TargetRow? row = target is null
             ? null
             : targets.FirstOrDefault(t => string.Equals(t.Address, target, StringComparison.OrdinalIgnoreCase));
 
-        switch (kind)
+        switch (effectiveState)
         {
             case "connected" or "online" or "published":
                 if (row is not null) row.SetState(TargetConnectionState.Online, "在线", Resources);
@@ -397,6 +430,7 @@ public partial class MainWindow : Window
                 break;
             case "retrying" or "disconnected" or "reconnecting":
                 if (row is not null) row.SetState(TargetConnectionState.Retrying, "重连中…", Resources);
+                else foreach (var t in targets) t.SetState(TargetConnectionState.Retrying, "重连中…", Resources);
                 break;
             case "connecting" or "starting":
                 if (row is not null) row.SetState(TargetConnectionState.Connecting, "连接中…", Resources);
@@ -470,7 +504,13 @@ public partial class MainWindow : Window
     private async void AuthorizeTarget(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string address }) return;
+        await RunAuthorizationAsync(address);
+    }
+
+    private async Task RunAuthorizationAsync(string address)
+    {
         StopLoginProcess();
+        HideAuthBanner();
         try
         {
             var process = cli.Start(["login", address]);
@@ -489,11 +529,31 @@ public partial class MainWindow : Window
             if (ReferenceEquals(loginProcess, process))
             {
                 loginProcess = null;
-                HideAuthBanner();
+                // Keep the TLS fingerprint trust banner visible when login exited due to untrusted server.
+                bool awaitingTrust = activeAuth?.Fingerprint is not null;
+                if (!awaitingTrust)
+                    HideAuthBanner();
+
                 if (result.ExitCode == 0)
-                    Notify($"{address} 授权完成。");
+                {
+                    if (serviceProcess is not null)
+                    {
+                        RestartBackgroundService();
+                        Notify($"{address} 授权完成，已重启后台服务。");
+                    }
+                    else
+                    {
+                        Notify($"{address} 授权完成。");
+                    }
+                }
+                else if (awaitingTrust)
+                {
+                    Notify($"首次连接 {activeAuth!.Authority}，请核对上方 TLS 指纹后继续。");
+                }
                 else if (!string.IsNullOrWhiteSpace(result.Errors))
+                {
                     Notify($"{address} 授权失败：{result.Errors.Trim().Split('\n')[0]}", error: true);
+                }
             }
         }
         catch (Exception error)
@@ -506,11 +566,11 @@ public partial class MainWindow : Window
 
     private void HandleAuthEvent(string target, JsonElement ev)
     {
-        var kind = ev.Text("event") ?? ev.Text("kind") ?? "";
+        var kind = ev.Text("type") ?? ev.Text("event") ?? ev.Text("kind") ?? "";
         var url = ev.Text("verification_uri_complete") ?? ev.Text("verification_uri") ?? ev.Text("url");
         var code = ev.Text("user_code") ?? ev.Text("code");
         var fingerprint = ev.Text("fingerprint") ?? ev.Text("sha256");
-        var authority = ev.Text("authority") ?? ev.Text("host") ?? target;
+        var authority = ev.Text("authority") ?? ev.Text("host") ?? ev.Text("relay") ?? target;
 
         if (kind.Contains("trust", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(fingerprint))
         {
@@ -527,7 +587,14 @@ public partial class MainWindow : Window
         else if (!string.IsNullOrWhiteSpace(url) || !string.IsNullOrWhiteSpace(code))
         {
             activeAuth = new AuthState(target, authority, null, url, code);
-            AuthorizationTitle.Text = $"授权登录 · {target}";
+            var label = kind switch
+            {
+                "mobile_authorization" => "手机审批授权",
+                "device_authorization" => "设备码授权",
+                "browser_authorization" => "浏览器授权",
+                _ => "授权登录",
+            };
+            AuthorizationTitle.Text = $"{label} · {target}";
             AuthorizationDetail.Text = string.Join("\n", new[]
             {
                 string.IsNullOrWhiteSpace(code) ? null : $"设备码：{code}",
@@ -549,12 +616,16 @@ public partial class MainWindow : Window
         var dialog = new FormDialog(this, "核对服务器 TLS 指纹",
             $"服务器：{auth.Authority}\nSHA-256：{auth.Fingerprint}\n\n确认信任此服务器吗？", "信任并保存");
         if (dialog.ShowDialog() != true) return;
+        bool trusted = false;
         await Perform(async () =>
         {
             await Checked(["trust", "add", auth.Authority, auth.Fingerprint]);
             HideAuthBanner();
-            Notify($"已信任 {auth.Authority}，请重新点击授权或启动后台服务。");
+            trusted = true;
+            Notify($"已信任 {auth.Authority}，正在继续授权…");
         });
+        if (trusted && !closing && !string.IsNullOrWhiteSpace(auth.Target))
+            await RunAuthorizationAsync(auth.Target);
     }
 
     private void CopyLink(object sender, RoutedEventArgs e)

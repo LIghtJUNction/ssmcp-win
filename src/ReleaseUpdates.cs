@@ -151,3 +151,80 @@ internal sealed class ReleaseUpdates(HttpClient http)
             throw new InvalidDataException("安装包校验失败。");
     }
 }
+
+internal static class UpdatePromptPolicy
+{
+    public static readonly TimeSpan AutoCheckCooldown = TimeSpan.FromHours(6);
+
+    public static Version? ParseDismissed(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        var tag = trimmed.StartsWith('v') ? trimmed : "v" + trimmed;
+        return ReleaseUpdates.StableVersion(tag, out var version) ? version : null;
+    }
+
+    public static bool ShouldPrompt(Version current, Version latest, Version? dismissed)
+        => latest > current && (dismissed is null || latest > dismissed);
+
+    public static bool ShouldAutoCheck(DateTimeOffset? lastCheckedUtc, DateTimeOffset nowUtc, TimeSpan? cooldown = null)
+    {
+        if (lastCheckedUtc is null) return true;
+        var elapsed = nowUtc - lastCheckedUtc.Value;
+        return elapsed < TimeSpan.Zero || elapsed >= (cooldown ?? AutoCheckCooldown);
+    }
+}
+
+internal sealed record UpdatePromptState(DateTimeOffset? LastCheckedUtc = null, string? SkippedVersion = null);
+
+internal static class UpdatePromptStore
+{
+    private static string StatePath()
+        => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "SSMCP Desktop",
+            "update-prompt.json");
+
+    public static UpdatePromptState Load()
+    {
+        try
+        {
+            var path = StatePath();
+            if (!File.Exists(path)) return new();
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var root = doc.RootElement;
+            DateTimeOffset? lastChecked = null;
+            if (root.TryGetProperty("lastCheckedUtc", out var ts) && ts.ValueKind == JsonValueKind.String
+                && DateTimeOffset.TryParse(ts.GetString(), out var parsed))
+                lastChecked = parsed;
+            string? skipped = root.TryGetProperty("skippedVersion", out var sk) && sk.ValueKind == JsonValueKind.String
+                ? sk.GetString() : null;
+            return new(lastChecked, skipped);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new();
+        }
+    }
+
+    public static void Save(UpdatePromptState state)
+    {
+        try
+        {
+            var path = StatePath();
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            var payload = JsonSerializer.Serialize(new
+            {
+                lastCheckedUtc = state.LastCheckedUtc?.ToString("O"),
+                skippedVersion = state.SkippedVersion,
+            });
+            File.WriteAllText(path, payload);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Persisting startup update cooldown is best-effort.
+        }
+    }
+}

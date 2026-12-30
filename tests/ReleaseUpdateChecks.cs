@@ -122,7 +122,24 @@ internal static class ReleaseUpdateChecks
             using var output = new MemoryStream();
             await Reject(() => new ReleaseUpdates(client).DownloadAsync(candidate, output, default));
         }
-        Console.WriteLine("Stable update selection, exact official asset/provenance, size, digest, and redirect checks passed.");
+        Assert(UpdatePromptPolicy.ParseDismissed("0.3.1") == new Version(0, 3, 1), "Parse bare dismissed version");
+        Assert(UpdatePromptPolicy.ParseDismissed("v0.3.1") == new Version(0, 3, 1), "Parse v-prefixed dismissed version");
+        Assert(UpdatePromptPolicy.ParseDismissed("v0.3.1-beta") is null && UpdatePromptPolicy.ParseDismissed("") is null,
+            "Reject invalid dismissed version");
+        Assert(UpdatePromptPolicy.ShouldPrompt(new Version(0, 3, 0), new Version(0, 3, 1), null),
+            "Prompt when newer release exists and none dismissed");
+        Assert(!UpdatePromptPolicy.ShouldPrompt(new Version(0, 3, 0), new Version(0, 3, 0), null),
+            "Never prompt for current version");
+        Assert(!UpdatePromptPolicy.ShouldPrompt(new Version(0, 3, 0), new Version(0, 3, 1), new Version(0, 3, 1)),
+            "Do not re-prompt a skipped version");
+        Assert(UpdatePromptPolicy.ShouldPrompt(new Version(0, 3, 0), new Version(0, 3, 2), new Version(0, 3, 1)),
+            "Prompt again when an even newer version ships");
+        var t0 = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        Assert(UpdatePromptPolicy.ShouldAutoCheck(null, t0), "First auto-check must run");
+        Assert(!UpdatePromptPolicy.ShouldAutoCheck(t0, t0.AddHours(2)), "Respect auto-check cooldown");
+        Assert(UpdatePromptPolicy.ShouldAutoCheck(t0, t0.AddHours(6)), "Run auto-check once cooldown expires");
+        Assert(UpdatePromptPolicy.ShouldAutoCheck(t0, t0.AddMinutes(-5)), "Recover if system clock moved backward");
+        Console.WriteLine("Stable update selection, prompt policy, exact official asset/provenance, size, digest, and redirect checks passed.");
     }
 
     private sealed class ScriptedHandler(Func<HttpRequestMessage, HttpResponseMessage> callback) : HttpMessageHandler

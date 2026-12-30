@@ -59,7 +59,7 @@ def make_source(payload, version, flavor="full"):
     ET.SubElement(package, f"{{{UTIL}}}CloseApplication",
                   Id="CloseSsmcpGui", Target="SSMCP.exe",
                   CloseMessage="yes", EndSessionMessage="yes",
-                  RebootPrompt="no", Timeout="5")
+                  TerminateProcess="1", RebootPrompt="no", Timeout="5")
     ui = node(package, "UI")
     node(ui, "TextStyle", Id="SsmcpInstallerFont", FaceName="Segoe UI", Size="9")
     node(package, "Property", Id="DefaultUIFont", Value="SsmcpInstallerFont")
@@ -190,6 +190,10 @@ def make_source(payload, version, flavor="full"):
     shortcut = component(programs, "shortcut", "SSMCP")
     node(shortcut, "Shortcut", Id="StartMenuShortcut", Name="SSMCP",
          Target=f"[#{ident('payload', 'SSMCP.exe')}]", WorkingDirectory="INSTALLFOLDER")
+    cli_path = component(dirs["."], "env", "cli_path")
+    node(cli_path, "Environment", Id="SsmcpCliPath", Name="PATH",
+         Value="[INSTALLFOLDER]cli", Permanent="no", Part="last",
+         Action="set", System="no")
     ET.indent(root)
     return ET.ElementTree(root)
 

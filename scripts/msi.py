@@ -47,7 +47,7 @@ def make_source(payload, version, flavor="full"):
                    Version=version, Language="1033", Scope="perUser", InstallerVersion="500",
                    UpgradeCode=str(UPGRADE_CODE), ProductCode=code("product", product_key),
                    Compressed="yes")
-    node(package, "MajorUpgrade", Schedule="afterInstallInitialize",
+    node(package, "MajorUpgrade", Schedule="afterInstallExecute",
          DowngradeErrorMessage="A newer version of SSMCP for Windows is already installed.")
     same = node(package, "Upgrade", Id=str(UPGRADE_CODE))
     node(same, "UpgradeVersion", Minimum=version, Maximum=version,

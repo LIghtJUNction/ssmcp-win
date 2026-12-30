@@ -88,9 +88,8 @@ internal static class Program
                 // 3. Background service toggle starts/stops ssmcp --background.
                 var serviceToggle = Get<CheckBox>(window, "ServiceToggle");
                 Click(serviceToggle);
-                WaitFor(() => Get<TextBlock>(window, "ServiceStatusText").Text.Contains("运行中", StringComparison.Ordinal));
-                Check(Invocations(fresh).Any(a => a.SequenceEqual(["--background"])),
-                    "Service toggle ON must launch ssmcp --background");
+                WaitFor(() => Get<TextBlock>(window, "ServiceStatusText").Text.Contains("运行中", StringComparison.Ordinal)
+                    && Invocations(fresh).Any(a => a.SequenceEqual(["--background"])));
                 Click(serviceToggle);
                 WaitFor(() => Get<TextBlock>(window, "ServiceStatusText").Text == "已停止");
 

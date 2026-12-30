@@ -68,7 +68,12 @@ function Assert-Registration([guid] $Expected, [guid] $Absent) {
     }
 }
 
-if ((Test-Path $install) -or (Test-Path $shortcutPath) -or (Test-Path $stateSentinel) -or (Test-Path $configSentinel) -or (Test-Path $pluginSentinel)) {
+$dirty = @($install, $shortcutPath, $stateSentinel, $configSentinel, $pluginSentinel) | Where-Object { Test-Path $_ }
+if ($dirty.Count -gt 0) {
+    Write-Host ("Dirty paths before MSI smoke test: " + ($dirty -join ', '))
+    if (Test-Path $install) {
+        Get-ChildItem -LiteralPath $install -Recurse -Force | ForEach-Object { Write-Host "  LEFTOVER: $($_.FullName)" }
+    }
     throw 'Run the MSI smoke test only in a clean test profile'
 }
 New-Item -ItemType Directory -Force -Path $stateDir,$configDir,$pluginDir | Out-Null
@@ -90,7 +95,7 @@ try {
         }
     }
     $installedVersion = & (Join-Path $install 'cli\ssmcp.exe') --version
-    if ($LASTEXITCODE -ne 0 -or ($installedVersion | Out-String).Trim() -ne 'ssmcp 0.30.79') {
+    if ($LASTEXITCODE -ne 0 -or ($installedVersion | Out-String).Trim() -ne 'ssmcp 0.30.80') {
         throw 'Installed CLI did not execute correctly'
     }
     $installedRouteUsage = & (Join-Path $install 'cli\ssmcp.exe') route --help

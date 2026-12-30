@@ -209,7 +209,7 @@ internal static class Program
 
         if (arguments.SequenceEqual(["--version"]))
         {
-            Console.WriteLine("ssmcp 0.30.79");
+            Console.WriteLine("ssmcp 0.30.80");
             return 0;
         }
         if (arguments.SequenceEqual(["config", "path"]))

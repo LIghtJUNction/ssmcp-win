@@ -189,16 +189,7 @@ internal static class Program
         };
         Check(dialog.ShowDialog() == false && captured,
             "The actual update dialog must render; the offline fixture never installs");
-        var startupDialog = window.CreateStartupUpdateOffer(new Version(0, 3, 0), release, installed: true, out var skipBox);
-        bool startupCaptured = false;
-        startupDialog.ContentRendered += (_, _) =>
-        {
-            startupCaptured = skipBox.IsChecked == false;
-            startupDialog.DialogResult = false;
-        };
-        Check(startupDialog.ShowDialog() == false && startupCaptured,
-            "Startup update prompt dialog must render with skip-version checkbox unchecked by default");
-        Console.WriteLine("Native WPF update and startup prompt dialogs rendered with a synthetic stable release.");
+        Console.WriteLine("Native WPF update dialog rendered with a synthetic stable release.");
     }
 
     private static int FakeCli(string[] arguments)

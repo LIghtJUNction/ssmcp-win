@@ -160,13 +160,12 @@ internal static class Program
     {
         var release = new DesktopUpdate(
             new Version(0, 99, 0),
-            UpdateFlavor.Full,
             new Uri("https://github.com/LIghtJUNction/ssmcp-win/releases/tag/v0.99.0"),
-            new UpdateInstaller(
-                "ssmcp-win-v0.99.0-x64.msi",
+            new ReleaseAsset(
                 new Uri("https://github.com/LIghtJUNction/ssmcp-win/releases/download/v0.99.0/ssmcp-win-v0.99.0-x64.msi"),
                 48 * 1024 * 1024,
-                new string('a', 64)));
+                new string('a', 64)),
+            UpdateFlavor.Full);
         var dialog = window.CreateUpdateOffer(new Version(0, 3, 0), release, installed: true);
         bool captured = false;
         dialog.ContentRendered += (_, _) =>

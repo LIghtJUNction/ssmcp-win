@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory=$true)] [string] $Msi,
     [Parameter(Mandatory=$true)] [guid] $ProductCode,
+    [string] $PreviousMsi,
+    [guid] $PreviousProductCode,
     [switch] $OptOut
 )
 $ErrorActionPreference = 'Stop'
@@ -49,6 +51,21 @@ if (Get-InstalledApp) { throw 'An SSMCP GUI is already running before the fixtur
 $Msi = (Resolve-Path -LiteralPath $Msi).Path
 $log = Join-Path $env:RUNNER_TEMP ('ssmcp-finish-' + [guid]::NewGuid() + '.log')
 $msiexec = "$env:SystemRoot\System32\msiexec.exe"
+$previousPid = $null
+if ($PreviousMsi) {
+    $PreviousMsi = (Resolve-Path -LiteralPath $PreviousMsi).Path
+    $prevLog = Join-Path $env:RUNNER_TEMP ('ssmcp-prev-' + [guid]::NewGuid() + '.log')
+    $prevInstall = Start-Process $msiexec -ArgumentList "/i `"$PreviousMsi`" /qn /norestart /l*v `"$prevLog`"" -Wait -PassThru
+    if ($prevInstall.ExitCode -ne 0) {
+        if (Test-Path -LiteralPath $prevLog) { Get-Content -LiteralPath $prevLog -Tail 100 | Write-Host }
+        throw "Predecessor install exited $($prevInstall.ExitCode)"
+    }
+    $running = Start-Process "$env:LOCALAPPDATA\SSMCP Desktop\SSMCP.exe" -PassThru
+    $previousPid = $running.Id
+    Wait-For {
+        Get-InstalledApp | Where-Object { $_.Id -eq $previousPid -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+    } 'running predecessor SSMCP main window' 25 | Out-Null
+}
 $installer = Start-Process $msiexec -ArgumentList "/i `"$Msi`" /qf /norestart /l*v `"$log`"" -PassThru
 try {
     $dialog = Wait-For { Find-ByName ($ae::RootElement) 'SSMCP Setup Complete' ($scope::Children) } 'MSI Finish dialog'
@@ -56,7 +73,7 @@ try {
     if ((Get-Content -LiteralPath $log -Raw) -notmatch 'SSMCP_OPEN_AFTER_INSTALL\s*=\s*1|Adding SSMCP_OPEN_AFTER_INSTALL property[.] Its value is .1.') {
         throw 'MSI did not initialize a checked Open SSMCP option.'
     }
-    if (Get-InstalledApp) { throw 'SSMCP launched before Finish.' }
+    if (Get-InstalledApp) { throw 'SSMCP is still running or launched before Finish.' }
     if ($OptOut) {
         Click-Native $checkbox
         Wait-For {
@@ -86,8 +103,12 @@ try {
     Get-InstalledApp | Stop-Process -Force -ErrorAction SilentlyContinue
     if (!$installer.HasExited) { $installer.Kill(); $installer.WaitForExit(5000) | Out-Null }
     $installer.Dispose()
-    $code = $ProductCode.ToString('B').ToUpperInvariant()
-    $remove = Start-Process $msiexec -ArgumentList "/x $code /qn /norestart" -Wait -PassThru
-    if ($remove.ExitCode -notin @(0, 1605)) { throw "Interactive fixture cleanup returned $($remove.ExitCode)" }
+    foreach ($guid in @($ProductCode, $PreviousProductCode)) {
+        if ($guid -and $guid -ne [guid]::Empty) {
+            $code = $guid.ToString('B').ToUpperInvariant()
+            $remove = Start-Process $msiexec -ArgumentList "/x $code /qn /norestart" -Wait -PassThru
+            if ($remove.ExitCode -notin @(0, 1605)) { throw "Interactive fixture cleanup returned $($remove.ExitCode)" }
+        }
+    }
 }
 

@@ -157,6 +157,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           powershell.exe -NoProfile -File scripts/test-msi-finish.ps1 -Msi "dist/$light" -ProductCode $lightCode -OptOut
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/msi.py artifacts/win-x64 0.2.15 running-predecessor.wxs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./.wix/wix.exe build -arch x64 -ext WixToolset.Util.wixext/5.0.2 -o running-predecessor.msi running-predecessor.wxs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $runningPrevCode = ([xml](Get-Content running-predecessor.wxs -Raw)).Wix.Package.ProductCode
+          powershell.exe -NoProfile -File scripts/test-msi-finish.ps1 -Msi "dist/$msi" -ProductCode $productCode -PreviousMsi running-predecessor.msi -PreviousProductCode $runningPrevCode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           @($msi, $light, $name) | ForEach-Object {
             $hash = (Get-FileHash "dist/$_" -Algorithm SHA256).Hash.ToLower()
             "$hash  $_"

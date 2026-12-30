@@ -7,8 +7,10 @@ import xml.etree.ElementTree as ET
 
 WIX = "http://wixtoolset.org/schemas/v4/wxs"
 NETFX = "http://wixtoolset.org/schemas/v4/wxs/netfx"
+UTIL = "http://wixtoolset.org/schemas/v4/wxs/util"
 ET.register_namespace("", WIX)
 ET.register_namespace("netfx", NETFX)
+ET.register_namespace("util", UTIL)
 DESKTOP_RUNTIME_URL = "https://dotnet.microsoft.com/download/dotnet/11.0"
 DESKTOP_RUNTIME_REQUIRED = 'NOT Installed AND SSMCP_DESKTOP_RUNTIME <> "0"'
 UPGRADE_CODE = uuid.UUID("39b9320d-c77a-4dc8-a1a1-42a679b902f1")
@@ -53,13 +55,59 @@ def make_source(payload, version, flavor="full"):
          Property="SSMCP_SAME_VERSION")
     node(package, "Launch", Condition="Installed OR NOT SSMCP_SAME_VERSION",
          Message="Another SSMCP package of the same version is installed. Uninstall it first to switch packages.")
+    node(package, "EnsureTable", Id="ListBox")
+    ET.SubElement(package, f"{{{UTIL}}}CloseApplication",
+                  Id="CloseSsmcpGui", Target="SSMCP.exe",
+                  CloseMessage="yes", EndSessionMessage="yes",
+                  RebootPrompt="no", Timeout="5")
     ui = node(package, "UI")
     node(ui, "TextStyle", Id="SsmcpInstallerFont", FaceName="Segoe UI", Size="9")
     node(package, "Property", Id="DefaultUIFont", Value="SsmcpInstallerFont")
     node(package, "Property", Id="SSMCP_OPEN_AFTER_INSTALL", Value="1")
+    node(package, "Property", Id="SSMCP_RM_OPTION", Value="UseRM")
     node(package, "CustomAction", Id="SsmcpOpenInstalledGui",
          BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)", DllEntry="WixUnelevatedShellExec",
          Execute="immediate", Return="ignore")
+    files_in_use = node(ui, "Dialog", Id="FilesInUse", Width="370", Height="270",
+                        Title="SSMCP Setup", KeepModeless="yes")
+    node(files_in_use, "Control", Id="Title", Type="Text", X="20", Y="15", Width="330", Height="16",
+         Text="Files in Use")
+    node(files_in_use, "Control", Id="Description", Type="Text", X="20", Y="34", Width="330", Height="26",
+         Text="Some files that need to be updated are currently in use. Close the applications below and click Retry to continue.")
+    node(files_in_use, "Control", Id="List", Type="ListBox", X="20", Y="64", Width="330", Height="156",
+         Property="FileInUseProcess", Sorted="yes")
+    retry = node(files_in_use, "Control", Id="Retry", Type="PushButton", X="178", Y="240",
+                 Width="56", Height="18", Default="yes", Cancel="yes", Text="Retry")
+    node(retry, "Publish", Event="EndDialog", Value="Retry", Condition="1")
+    ignore = node(files_in_use, "Control", Id="Ignore", Type="PushButton", X="238", Y="240",
+                  Width="56", Height="18", Text="Ignore")
+    node(ignore, "Publish", Event="EndDialog", Value="Ignore", Condition="1")
+    exit_btn = node(files_in_use, "Control", Id="Exit", Type="PushButton", X="298", Y="240",
+                    Width="56", Height="18", Text="Exit")
+    node(exit_btn, "Publish", Event="EndDialog", Value="Exit", Condition="1")
+    rm_in_use = node(ui, "Dialog", Id="MsiRMFilesInUse", Width="370", Height="270",
+                     Title="SSMCP Setup", KeepModeless="yes")
+    node(rm_in_use, "Control", Id="Title", Type="Text", X="20", Y="15", Width="330", Height="16",
+         Text="Files in Use")
+    node(rm_in_use, "Control", Id="Description", Type="Text", X="20", Y="34", Width="330", Height="26",
+         Text="The following applications are using files that need to be updated by this setup.")
+    node(rm_in_use, "Control", Id="List", Type="ListBox", X="20", Y="62", Width="330", Height="114",
+         Property="FileInUseProcess", Sorted="yes")
+    rm_ctrl = node(rm_in_use, "Control", Id="ShutdownOption", Type="RadioButtonGroup", X="20", Y="182",
+                   Width="330", Height="46", Property="SSMCP_RM_OPTION")
+    rm_group = node(rm_ctrl, "RadioButtonGroup", Property="SSMCP_RM_OPTION")
+    node(rm_group, "RadioButton", Value="UseRM", X="0", Y="0", Width="330", Height="18",
+         Text="Close the applications and attempt to restart them.")
+    node(rm_group, "RadioButton", Value="DontUseRM", X="0", Y="22", Width="330", Height="18",
+         Text="Do not close applications. A reboot will be required.")
+    rm_ok = node(rm_in_use, "Control", Id="OK", Type="PushButton", X="238", Y="240",
+                 Width="56", Height="18", Default="yes", Text="OK")
+    node(rm_ok, "Publish", Event="RMShutdownAndRestart", Value="0",
+         Condition='SSMCP_RM_OPTION~="UseRM"', Order="1")
+    node(rm_ok, "Publish", Event="EndDialog", Value="Return", Condition="1", Order="2")
+    rm_cancel = node(rm_in_use, "Control", Id="Cancel", Type="PushButton", X="298", Y="240",
+                     Width="56", Height="18", Cancel="yes", Text="Cancel")
+    node(rm_cancel, "Publish", Event="EndDialog", Value="Exit", Condition="1")
     finish = node(ui, "Dialog", Id="SsmcpInstallSucceeded", Width="320", Height="132",
                   Title="SSMCP Setup Complete")
     node(finish, "Control", Id="Message", Type="Text", X="16", Y="16", Width="288", Height="32",
